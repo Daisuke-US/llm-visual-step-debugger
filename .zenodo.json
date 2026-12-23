@@ -1,0 +1,10 @@
+{
+  "title": "LLM Visual Step Debugger",
+  "upload_type": "software",
+  "creators": [{ "name": "U., Daisuke" }],
+  "description": "<p>A browser tool that lets a user step through the calculations of a small large language model (GPT-2 small, SmolLM2-135M-Instruct) and inspect its weights and intermediate values in 2D and 3D, much as a programmer would in a debugger.</p><p>Source-available under the PolyForm Noncommercial License 1.0.0 (see the LICENSE file). The paper in the paper/ folder is under CC BY 4.0.</p><p>Use of AI: the code, the documentation and the paper were written by AI agents (Claude by Anthropic and OpenAI Codex) under Daisuke's direction. Daisuke set the goals, reviewed and accepted every change and ran the tests with real models. The paper describes how this was done.</p><p>Please cite the paper: https://doi.org/10.5281/zenodo.25491369</p>",
+  "keywords": ["large language models", "interpretability education", "step debugger", "AI agents"],
+  "related_identifiers": [
+    { "identifier": "10.5281/zenodo.25491369", "relation": "isDocumentedBy", "resource_type": "publication-report", "scheme": "doi" }
+  ]
+}

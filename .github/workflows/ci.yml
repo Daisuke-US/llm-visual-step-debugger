@@ -1,0 +1,178 @@
+name: CI
+
+# Every push to main and every pull request starts this workflow, and the "CI result" job always reports,
+# so it can be the one required status check in a branch ruleset: a docs-only pull request still gets a green
+# check instead of waiting forever for a check that never starts.
+#
+# What actually runs depends on the changed files:
+#   - only docs (paper/, docs/, private/ reports, top-level *.md such as README, TEAM, RELEASES, CHANGELOG, THIRD_PARTY_NOTICES,
+#     issue and pull request templates, .publicignore, .gitignore)
+#     -> nothing heavy, the check passes in a few seconds
+#   - files the app bundles into the in-app help (docs/WindowDetail*.md, docs/MANUAL*.md, docs/images/, LICENSE)
+#     and nothing else -> a quick build and the help test (about a minute)
+#   - anything else -> the full build and the PyTorch reference comparison (over 10 minutes)
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+# A newer push to the same pull request cancels the run that is still going.
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  changes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      code: ${{ steps.classify.outputs.code }}
+      help: ${{ steps.classify.outputs.help }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Classify the changed files
+        id: classify
+        env:
+          EVENT: ${{ github.event_name }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+          PUSH_BEFORE: ${{ github.event.before }}
+          PUSH_AFTER: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          zero=0000000000000000000000000000000000000000
+          if [ "$EVENT" = pull_request ]; then
+            files=$(git diff --name-only "$PR_BASE...$PR_HEAD")
+          elif [ "$EVENT" = push ] && [ -n "$PUSH_BEFORE" ] && [ "$PUSH_BEFORE" != "$zero" ] \
+               && git cat-file -e "$PUSH_BEFORE^{commit}" 2>/dev/null; then
+            files=$(git diff --name-only "$PUSH_BEFORE" "$PUSH_AFTER")
+          else
+            # Manual run, new branch or unknown range: run everything.
+            echo "code=true" >> "$GITHUB_OUTPUT"
+            echo "help=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          printf 'Changed files:\n%s\n' "$files"
+          code=false
+          help=false
+          while IFS= read -r f; do
+            [ -z "$f" ] && continue
+            case "$f" in
+              # The app bundles these (src/ui/help/docs.ts, About.tsx), so they still get a quick build.
+              docs/WindowDetail*.md|docs/MANUAL*.md|docs/images/*|LICENSE) help=true ;;
+              # Not read by the build or the tests (.publicignore only steers the public-repo export,
+              # and CI always starts from a clean checkout, so .gitignore does not change what it builds).
+              # private/ holds reports kept only in this repository (never exported, never built).
+              paper/*|docs/*|private/*|.github/ISSUE_TEMPLATE/*|.github/*.md|.publicignore|.gitignore) ;;
+              */*) code=true ;;
+              *.md) ;;
+              *) code=true ;;
+            esac
+          done <<< "$files"
+          echo "code=$code" | tee -a "$GITHUB_OUTPUT"
+          echo "help=$help" | tee -a "$GITHUB_OUTPUT"
+
+  build-and-verify:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install JavaScript dependencies
+        run: npm ci
+
+      - name: Type-check and build
+        run: npm run build
+
+      - name: Cache GPT-2 weights
+        uses: actions/cache@v4
+        with:
+          path: |
+            public/models/gpt2
+            ~/.cache/huggingface
+          key: gpt2-small-v1
+
+      - name: Download GPT-2 small weights
+        run: npm run download-model
+
+      - name: Cache SmolLM2-135M-Instruct files
+        uses: actions/cache@v4
+        with:
+          path: public/models/smollm2-135m-instruct
+          key: smollm2-135m-instruct-v1
+
+      - name: Download SmolLM2-135M-Instruct weights, config and tokenizer
+        run: npm run download-model -- smollm2-135m-instruct
+
+      - name: Install PyTorch (CPU) and transformers
+        run: |
+          pip install torch --index-url https://download.pytorch.org/whl/cpu
+          pip install transformers safetensors tokenizers
+
+      - name: Reference values from PyTorch (real GPT-2)
+        run: python scripts/reference.py
+
+      - name: Reference values from PyTorch (real SmolLM2-135M-Instruct, its tokenizer and chat template)
+        run: python scripts/reference.py --model smollm2
+
+      - name: Compare the TypeScript engine with PyTorch
+        run: npm test
+
+  # The full run already includes the help test (npm test), so this only runs for docs-only changes.
+  help-docs:
+    needs: changes
+    if: needs.changes.outputs.code != 'true' && needs.changes.outputs.help == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install JavaScript dependencies
+        run: npm ci
+
+      - name: Type-check and build (the help bundles these docs)
+        run: npm run build
+
+      - name: Help docs parse the same in every language and links resolve
+        run: npm run test:help
+
+  # Require this job (not the others) in the branch ruleset. It passes when every job that had to run passed,
+  # and also when the heavy jobs were skipped because only docs changed.
+  result:
+    name: CI result
+    needs: [changes, build-and-verify, help-docs]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Check the outcome of the jobs above
+        env:
+          CHANGES: ${{ needs.changes.result }}
+          FULL: ${{ needs.build-and-verify.result }}
+          HELP: ${{ needs.help-docs.result }}
+        run: |
+          echo "changes=$CHANGES build-and-verify=$FULL help-docs=$HELP"
+          [ "$CHANGES" = success ] || exit 1
+          for r in "$FULL" "$HELP"; do
+            case "$r" in success|skipped) ;; *) exit 1 ;; esac
+          done

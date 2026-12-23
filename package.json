@@ -1,0 +1,61 @@
+{
+  "name": "llm-step-debugger",
+  "private": true,
+  "license": "SEE LICENSE IN LICENSE",
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "start": "vite build && vite preview",
+    "download-model": "node scripts/download-model.mjs",
+    "test": "tsx tests/keys.ts && tsx tests/penalty.ts && tsx tests/asciiClean.ts && tsx tests/lastaction.ts && tsx tests/i18n.ts && tsx tests/help.ts && tsx tests/autostep.ts && tsx tests/perf.ts && tsx tests/props.ts && tsx tests/ablation.ts && tsx tests/steering.ts && tsx tests/direction.ts && tsx tests/patching.ts && tsx tests/formula.ts && tsx tests/headko.ts && tsx tests/facts.ts && tsx tests/studies.ts && tsx tests/export.ts && tsx tests/answer.ts && tsx tests/kv3d.ts && tsx tests/filter3d.ts && tsx tests/filterEffect.ts && tsx tests/net3d.ts && tsx tests/neuronProbe.ts && tsx tests/tokenizer.ts && tsx tests/chat.ts && tsx tests/compare.ts && tsx tests/compare.ts reference-smollm2.json && tsx tests/sampling.ts && tsx tests/drawbar.ts",
+    "test:keys": "tsx tests/keys.ts",
+    "test:ascii": "tsx tests/asciiClean.ts",
+    "test:penalty": "tsx tests/penalty.ts",
+    "test:i18n": "tsx tests/i18n.ts",
+    "test:help": "tsx tests/help.ts",
+    "test:formula": "tsx tests/formula.ts",
+    "test:props": "tsx tests/props.ts",
+    "test:tokenizer": "tsx tests/tokenizer.ts",
+    "test:chat": "tsx tests/chat.ts",
+    "test:ablation": "tsx tests/ablation.ts",
+    "test:filtereffect": "tsx tests/filterEffect.ts",
+    "test:steering": "tsx tests/steering.ts",
+    "test:direction": "tsx tests/direction.ts",
+    "test:patching": "tsx tests/patching.ts",
+    "test:headko": "tsx tests/headko.ts",
+    "test:studies": "tsx tests/studies.ts",
+    "test:facts": "tsx tests/facts.ts",
+    "test:export": "tsx tests/export.ts",
+    "test:kv3d": "tsx tests/kv3d.ts",
+    "test:filter3d": "tsx tests/filter3d.ts",
+    "test:net3d": "tsx tests/net3d.ts",
+    "test:neuronprobe": "tsx tests/neuronProbe.ts",
+    "test:autostep": "tsx tests/autostep.ts",
+    "test:perf": "tsx tests/perf.ts",
+    "test:sampling": "tsx tests/sampling.ts",
+    "test:drawbar": "tsx tests/drawbar.ts"
+  },
+  "dependencies": {
+    "js-tiktoken": "1.0.21",
+    "react": "19.2.0",
+    "react-dom": "19.2.0",
+    "three": "0.187.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.7",
+    "@types/react": "19.2.2",
+    "@types/react-dom": "19.2.2",
+    "@types/three": "0.187.0",
+    "@vitejs/plugin-react": "5.2.0",
+    "@webgpu/types": "^0.1.74",
+    "tsx": "4.23.15",
+    "typescript": "5.9.3",
+    "vite": "7.3.8"
+  },
+  "allowScripts": {
+    "esbuild@0.28.2": true
+  }
+}

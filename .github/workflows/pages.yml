@@ -1,0 +1,62 @@
+name: Deploy to GitHub Pages
+
+# Builds the static app and publishes it at https://<owner>.github.io/<repo>/.
+# One-time setup: Settings → Pages → Build and deployment → Source: "GitHub Actions".
+# Until Pages is turned on, pushes to main skip this workflow instead of failing; run it by hand once after turning Pages on.
+# The model weights are not part of the site: the browser downloads them from Hugging Face.
+
+on:
+  push:
+    branches: [main]
+    # The paper, the top-level Markdown files and repository housekeeping files are not part of the site.
+    paths-ignore:
+      - 'paper/**'
+      - '*.md'
+      - '.publicignore'
+      - '.gitignore'
+      - '.github/ISSUE_TEMPLATE/**'
+      - '.github/*.md'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    if: github.event_name == 'workflow_dispatch' || github.event.repository.has_pages
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+
+      - name: Type-check and build
+        run: npm run build
+
+      - uses: actions/configure-pages@v5
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

@@ -1,0 +1,31 @@
+cff-version: 1.2.0
+message: "If you use this software or write about how it was built, please cite the paper below."
+title: "LLM Visual Step Debugger"
+type: software
+version: "1.0.0"
+date-released: "2026-12-23"
+license: PolyForm-Noncommercial-1.0.0
+repository-code: "https://github.com/Daisuke-US/llm-visual-step-debugger"
+authors:
+  - given-names: Daisuke
+    family-names: "U."
+keywords:
+  - large language models
+  - interpretability education
+  - step debugger
+  - AI agents
+preferred-citation:
+  type: report
+  title: "Building an LLM Visual Step Debugger without ML Expertise: A Case Report on Organizing and Running a Multi-Vendor Team of AI Agents"
+  authors:
+    - given-names: Daisuke
+      family-names: "U."
+  version: "1.0"
+  date-published: "2026-12-23"
+  year: 2026
+  month: 12
+  institution:
+    name: Zenodo
+  license: CC-BY-4.0
+  doi: "10.5281/zenodo.25491369"
+  url: "https://doi.org/10.5281/zenodo.25491369"
