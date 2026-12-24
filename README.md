@@ -29,9 +29,9 @@ generation stops when the model writes `<|im_end|>` at the end of its answer.
 
 **Official accounts** (only these are run by the maker): X [@LLMStepDebugger](https://x.com/LLMStepDebugger) · YouTube [@LLMStepDebugger](https://www.youtube.com/@LLMStepDebugger)
 
-![One run of GPT-2 seen four ways. The prompt is “When Mary and John went to the store, John gave a drink to”, and the model picks “Mary”. Top left: 3D Attention terrace, what every head of block 11 reads. Top right: 3D Neural net, the last blocks with their heads and neurons. Bottom left: 3D Filter, the next-token candidates as drops and the chosen one in the cup. Bottom right: 2D Arcs, head 9 of block 9 looking back at “Mary”](docs/images/00-four-views.png)
+![The app's split view: four pages of one GPT-2 run in one window, paused while the word after “is” is being computed. Top left: the Debugger at block 2, MLP up-projection. Top right: 3D Neural net, with the floors computed so far lit up. Bottom left: 2D Heatmap, which tokens every head reads. Bottom right: Analysis, Logit lens, the top guess for the next token after every block](docs/images/00-split-view.png)
 
-<sub>One run of GPT-2 seen four ways. The prompt is “When Mary and John went to the store, John gave a drink to”, and the model picks “Mary”. Top left: 3D Attention terrace, what every head of block 11 reads. Top right: 3D Neural net, the last blocks with their heads and neurons. Bottom left: 3D Filter, the next-token candidates as drops and the chosen one in the cup. Bottom right: 2D Arcs, head 9 of block 9 looking back at “Mary”</sub>
+<sub>The app's split view: four pages of one GPT-2 run in one window, paused while the word after “is” is being computed. Top left: the Debugger at block 2, MLP up-projection. Top right: 3D Neural net, with the floors computed so far lit up. Bottom left: 2D Heatmap, which tokens every head reads. Bottom right: Analysis, Logit lens, the top guess for the next token after every block</sub>
 
 ![The Debugger: GPT-2 stopped at the Softmax of block 9, with the op tree, the attention probabilities, the watch panel and the next-token candidates](docs/images/01-debugger.png)
 
