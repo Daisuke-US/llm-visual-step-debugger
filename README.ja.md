@@ -27,6 +27,10 @@ SmolLM2-135M-Instruct では、質問をモデルのチャットテンプレー�
 
 **公式アカウント**（作者が運営しているのはこれだけです）：X [@LLMStepDebugger](https://x.com/LLMStepDebugger) · YouTube [@LLMStepDebugger](https://www.youtube.com/@LLMStepDebugger)
 
+![GPT-2 の1回の実行を4つの画面で見たところ。プロンプトは「When Mary and John went to the store, John gave a drink to」で、モデルは「Mary」を選びました。左上：3D・Attention terrace（ブロック 11 の全ヘッドが読んでいる所）。右上：3D・Neural net（最後の数ブロックのヘッドとニューロン）。左下：3D・Filter（次のトークン候補が滴になり、選ばれたものがカップに入る）。右下：2D・Arcs（ブロック 9 のヘッド 9 が「Mary」を見ている）](docs/images/00-four-views.png)
+
+<sub>GPT-2 の1回の実行を4つの画面で見たところ。プロンプトは「When Mary and John went to the store, John gave a drink to」で、モデルは「Mary」を選びました。左上：3D・Attention terrace（ブロック 11 の全ヘッドが読んでいる所）。右上：3D・Neural net（最後の数ブロックのヘッドとニューロン）。左下：3D・Filter（次のトークン候補が滴になり、選ばれたものがカップに入る）。右下：2D・Arcs（ブロック 9 のヘッド 9 が「Mary」を見ている）</sub>
+
 ![Debugger：GPT-2 がブロック 9 の Softmax で止まっているところ。演算のツリー、Attention の確率、ウォッチ、次のトークン候補](docs/images/01-debugger.png)
 
 <sub>Debugger：GPT-2 がブロック 9 の Softmax で止まっているところ。演算のツリー、Attention の確率、ウォッチ、次のトークン候補</sub>

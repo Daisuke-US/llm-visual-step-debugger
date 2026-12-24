@@ -28,6 +28,10 @@ token 视图会显示标明说话者的特殊 token `<|im_start|>` 和 `<|im_end
 
 **官方账号**（仅以下账号由作者运营）：X [@LLMStepDebugger](https://x.com/LLMStepDebugger) · YouTube [@LLMStepDebugger](https://www.youtube.com/@LLMStepDebugger)
 
+![同一次 GPT-2 运行的四种视图。提示词是“When Mary and John went to the store, John gave a drink to”，模型选出了“Mary”。左上：3D · 注意力梯田，第 11 块每个头读取的内容。右上：3D · 神经网络，最后几个块的头和神经元。左下：3D · 过滤器，下一个 token 的候选化作水滴，选中的落入杯中。右下：2D · 弧线，第 9 块的头 9 回看“Mary”](docs/images/00-four-views.png)
+
+<sub>同一次 GPT-2 运行的四种视图。提示词是“When Mary and John went to the store, John gave a drink to”，模型选出了“Mary”。左上：3D · 注意力梯田，第 11 块每个头读取的内容。右上：3D · 神经网络，最后几个块的头和神经元。左下：3D · 过滤器，下一个 token 的候选化作水滴，选中的落入杯中。右下：2D · 弧线，第 9 块的头 9 回看“Mary”</sub>
+
 ![调试器：GPT-2 停在第 9 块的 Softmax，显示运算树、注意力概率、监视面板和下一个 token 的候选](docs/images/01-debugger.png)
 
 <sub>调试器：GPT-2 停在第 9 块的 Softmax，显示运算树、注意力概率、监视面板和下一个 token 的候选</sub>

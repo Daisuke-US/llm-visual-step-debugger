@@ -29,6 +29,10 @@ generación se detiene cuando el modelo escribe `<|im_end|>` al final de su resp
 
 **Cuentas oficiales** (solo estas las gestiona el autor): X [@LLMStepDebugger](https://x.com/LLMStepDebugger) · YouTube [@LLMStepDebugger](https://www.youtube.com/@LLMStepDebugger)
 
+![Una misma ejecución de GPT-2 vista de cuatro maneras. El prompt es «When Mary and John went to the store, John gave a drink to» y el modelo elige «Mary». Arriba a la izquierda: 3D · Terraza de atención, lo que lee cada cabeza del bloque 11. Arriba a la derecha: 3D · Red neuronal, los últimos bloques con sus cabezas y neuronas. Abajo a la izquierda: 3D · Filtro, los candidatos al siguiente token como gotas y el elegido en la taza. Abajo a la derecha: 2D · Arcos, la cabeza 9 del bloque 9 mirando hacia «Mary»](docs/images/00-four-views.png)
+
+<sub>Una misma ejecución de GPT-2 vista de cuatro maneras. El prompt es «When Mary and John went to the store, John gave a drink to» y el modelo elige «Mary». Arriba a la izquierda: 3D · Terraza de atención, lo que lee cada cabeza del bloque 11. Arriba a la derecha: 3D · Red neuronal, los últimos bloques con sus cabezas y neuronas. Abajo a la izquierda: 3D · Filtro, los candidatos al siguiente token como gotas y el elegido en la taza. Abajo a la derecha: 2D · Arcos, la cabeza 9 del bloque 9 mirando hacia «Mary»</sub>
+
 ![El Depurador: GPT-2 detenido en el Softmax del bloque 9, con el árbol de operaciones, las probabilidades de atención, el panel de inspección y los candidatos al siguiente token](docs/images/01-debugger.png)
 
 <sub>El Depurador: GPT-2 detenido en el Softmax del bloque 9, con el árbol de operaciones, las probabilidades de atención, el panel de inspección y los candidatos al siguiente token</sub>
