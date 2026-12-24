@@ -29,6 +29,10 @@ generación se detiene cuando el modelo escribe `<|im_end|>` al final de su resp
 
 **Cuentas oficiales** (solo estas las gestiona el autor): X [@LLMStepDebugger](https://x.com/LLMStepDebugger) · YouTube [@LLMStepDebugger](https://www.youtube.com/@LLMStepDebugger)
 
+![La vista dividida de la aplicación: cuatro páginas de una misma ejecución de GPT-2 en una sola ventana, en pausa mientras se calcula la palabra que sigue a «is». Arriba a la izquierda: el Depurador en el bloque 2, Proyección de subida del MLP. Arriba a la derecha: 3D · Red neuronal, con los pisos ya calculados iluminados. Abajo a la izquierda: 2D · Mapa de calor, qué tokens lee cada cabeza. Abajo a la derecha: Análisis · Logit lens, la mejor apuesta para el siguiente token después de cada bloque](docs/images/00-split-view.png)
+
+<sub>La vista dividida de la aplicación: cuatro páginas de una misma ejecución de GPT-2 en una sola ventana, en pausa mientras se calcula la palabra que sigue a «is». Arriba a la izquierda: el Depurador en el bloque 2, Proyección de subida del MLP. Arriba a la derecha: 3D · Red neuronal, con los pisos ya calculados iluminados. Abajo a la izquierda: 2D · Mapa de calor, qué tokens lee cada cabeza. Abajo a la derecha: Análisis · Logit lens, la mejor apuesta para el siguiente token después de cada bloque</sub>
+
 ![El Depurador: GPT-2 detenido en el Softmax del bloque 9, con el árbol de operaciones, las probabilidades de atención, el panel de inspección y los candidatos al siguiente token](docs/images/01-debugger.png)
 
 <sub>El Depurador: GPT-2 detenido en el Softmax del bloque 9, con el árbol de operaciones, las probabilidades de atención, el panel de inspección y los candidatos al siguiente token</sub>

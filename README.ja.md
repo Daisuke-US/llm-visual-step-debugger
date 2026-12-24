@@ -27,6 +27,10 @@ SmolLM2-135M-Instruct では、質問をモデルのチャットテンプレー�
 
 **公式アカウント**（作者が運営しているのはこれだけです）：X [@LLMStepDebugger](https://x.com/LLMStepDebugger) · YouTube [@LLMStepDebugger](https://www.youtube.com/@LLMStepDebugger)
 
+![アプリの4分割表示：GPT-2 の1回の実行を、1つのウィンドウの4つのページで同時に見ているところ。「is」の次の単語を計算している途中で止めています。左上：Debugger（ブロック 2 の MLP の拡大射影）。右上：3D・Neural net（計算が終わった階が光る）。左下：2D・Heatmap（各ヘッドがどのトークンを読むか）。右下：Analysis・Logit lens（各ブロックの後での「次のトークン」の第1候補）](docs/images/00-split-view.png)
+
+<sub>アプリの4分割表示：GPT-2 の1回の実行を、1つのウィンドウの4つのページで同時に見ているところ。「is」の次の単語を計算している途中で止めています。左上：Debugger（ブロック 2 の MLP の拡大射影）。右上：3D・Neural net（計算が終わった階が光る）。左下：2D・Heatmap（各ヘッドがどのトークンを読むか）。右下：Analysis・Logit lens（各ブロックの後での「次のトークン」の第1候補）</sub>
+
 ![Debugger：GPT-2 がブロック 9 の Softmax で止まっているところ。演算のツリー、Attention の確率、ウォッチ、次のトークン候補](docs/images/01-debugger.png)
 
 <sub>Debugger：GPT-2 がブロック 9 の Softmax で止まっているところ。演算のツリー、Attention の確率、ウォッチ、次のトークン候補</sub>

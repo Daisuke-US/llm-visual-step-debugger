@@ -29,6 +29,10 @@ generation stops when the model writes `<|im_end|>` at the end of its answer.
 
 **Official accounts** (only these are run by the maker): X [@LLMStepDebugger](https://x.com/LLMStepDebugger) · YouTube [@LLMStepDebugger](https://www.youtube.com/@LLMStepDebugger)
 
+![The app's split view: four pages of one GPT-2 run in one window, paused while the word after “is” is being computed. Top left: the Debugger at block 2, MLP up-projection. Top right: 3D Neural net, with the floors computed so far lit up. Bottom left: 2D Heatmap, which tokens every head reads. Bottom right: Analysis, Logit lens, the top guess for the next token after every block](docs/images/00-split-view.png)
+
+<sub>The app's split view: four pages of one GPT-2 run in one window, paused while the word after “is” is being computed. Top left: the Debugger at block 2, MLP up-projection. Top right: 3D Neural net, with the floors computed so far lit up. Bottom left: 2D Heatmap, which tokens every head reads. Bottom right: Analysis, Logit lens, the top guess for the next token after every block</sub>
+
 ![The Debugger: GPT-2 stopped at the Softmax of block 9, with the op tree, the attention probabilities, the watch panel and the next-token candidates](docs/images/01-debugger.png)
 
 <sub>The Debugger: GPT-2 stopped at the Softmax of block 9, with the op tree, the attention probabilities, the watch panel and the next-token candidates</sub>

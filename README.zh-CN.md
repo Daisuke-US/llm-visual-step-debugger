@@ -28,6 +28,10 @@ token 视图会显示标明说话者的特殊 token `<|im_start|>` 和 `<|im_end
 
 **官方账号**（仅以下账号由作者运营）：X [@LLMStepDebugger](https://x.com/LLMStepDebugger) · YouTube [@LLMStepDebugger](https://www.youtube.com/@LLMStepDebugger)
 
+![应用自带的分屏视图：一个窗口里同时显示同一次 GPT-2 运行的四个页面，暂停在计算“is”之后的词的途中。左上：调试器，停在第 2 块的 MLP 升维投影。右上：3D · 神经网络，已计算的楼层亮起。左下：2D · 热力图，每个头读取哪些 token。右下：分析 · Logit lens，每个块之后对下一个 token 的最佳猜测](docs/images/00-split-view.png)
+
+<sub>应用自带的分屏视图：一个窗口里同时显示同一次 GPT-2 运行的四个页面，暂停在计算“is”之后的词的途中。左上：调试器，停在第 2 块的 MLP 升维投影。右上：3D · 神经网络，已计算的楼层亮起。左下：2D · 热力图，每个头读取哪些 token。右下：分析 · Logit lens，每个块之后对下一个 token 的最佳猜测</sub>
+
 ![调试器：GPT-2 停在第 9 块的 Softmax，显示运算树、注意力概率、监视面板和下一个 token 的候选](docs/images/01-debugger.png)
 
 <sub>调试器：GPT-2 停在第 9 块的 Softmax，显示运算树、注意力概率、监视面板和下一个 token 的候选</sub>
