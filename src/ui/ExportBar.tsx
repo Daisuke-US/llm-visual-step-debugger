@@ -11,7 +11,16 @@ import {
 } from './expExport'
 import { factReport, posReport } from './factPosExport'
 import { sampleReport, tokensReport } from './sampExport'
+import { distillReport } from './distillExport'
 import { log } from '../log'
+import { whatIfReport } from './whatIfExport'
+import { whereText } from './FormulaEdit'
+import { en } from './i18n/en'
+import { computeLabel, conditionsText } from './conditions'
+import buildInfo from 'virtual:build-info'
+import { deviceStore, gpuName } from '../engine/gpu/device'
+import type { GenSettings } from '../engine/session'
+import type { Cell } from './expExport'
 
 /** The report of the last run of a tab, or null when the tab has no result yet. */
 export function buildReport(store: ExperimentStore, tab: ExpTab, t: Dict, model: ModelDef, at = new Date()): Report | null {
@@ -42,11 +51,20 @@ export function buildReport(store: ExperimentStore, tab: ExpTab, t: Dict, model:
     }
     case 'sample': return store.samp ? sampleReport(store.samp, c) : null
     case 'tokens': return tokensReport(store.tokVar, store.tokSplit, c)
+    case 'whatif': {
+      const tw = t.wi
+      return whatIfReport(store, c, { where: (layer, heads) => whereText(t, layer, heads), edits: tw.csvEdits, tSweep: tw.sweepTitle, cValue: tw.csvValue, cFormula: tw.formula,
+        reference: tw.refLabel, refName: store.wi ? tw.ref[store.wi.reference] : '', sweepKey: tw.csvSweepKey })
+    }
+    case 'distill': return store.dist ? distillReport(store.dist, c, t.dist.csv, store.distSent) : null
   }
 }
 
-function download(name: string, text: string) {
-  const url = URL.createObjectURL(new Blob([text], { type: 'text/csv;charset=utf-8' }))
+function download(name: string, text: string) { downloadText(name, text, 'text/csv;charset=utf-8') }
+
+/** Save a text as a file (the browser's download). */
+export function downloadText(name: string, text: string, type: string) {
+  const url = URL.createObjectURL(new Blob([text], { type }))
   const a = document.createElement('a')
   a.href = url
   a.download = name
@@ -56,8 +74,12 @@ function download(name: string, text: string) {
   setTimeout(() => URL.revokeObjectURL(url), 1000)
 }
 
-export function ExportBar({ store, model }: { store: ExperimentStore; model: ModelDef }) {
+/** The settings of the Experiment page now (for "Copy conditions" when the tab has no result yet). */
+export interface CurrentSettings { settings: GenSettings; tokens: number[]; useChat: boolean }
+
+export function ExportBar({ store, model, current }: { store: ExperimentStore; model: ModelDef; current?: CurrentSettings }) {
   const t = useT()
+  const [withInput, setWithInput] = useState(true)
   const w = t.csv
   const tab = store.opts.tab
   const [note, setNote] = useState('')
@@ -114,12 +136,44 @@ export function ExportBar({ store, model }: { store: ExperimentStore; model: Mod
     setConfirm(false)
     store.clearLog()
   }
+  // CR009: the conditions of the result shown (or the settings now), English keys, to the clipboard
+  const copyConditions = async () => {
+    const rep = busy ? null : buildReport(store, tab, en, model)
+    const st = deviceStore.state()
+    const gpuChosen = deviceStore.choice() === 'gpu'
+    const cur: [string, Cell][] = current
+      ? [[en.csv.prompt + ': ' + en.csv.tokenCount, current.tokens.length], [en.csv.temperature, current.settings.temperature], [en.csv.topK, current.settings.topK || null],
+        [en.csv.topP, current.settings.topP], [en.csv.seed, current.settings.seed], [en.csv.maxNew, current.settings.maxNewTokens]]
+      : []
+    // only "Switch off or scale parts" and "Steering" can run on the GPU; without a result, they would on the device picked now
+    const device = tab !== 'off' && tab !== 'steer' ? undefined : !rep ? (gpuChosen ? 'gpu' : 'cpu') : (tab === 'off' ? store.result : store.steer)?.device
+    const promptText = rep ? rep.prompt : ''
+    const format = !model.chat ? null : rep ? (promptText.startsWith('<|im_start|>') ? 'chat' : 'raw') : current?.useChat ? 'chat' : 'raw'
+    const text = conditionsText({
+      heading: w.condHeading, app: buildInfo, model: model.name, format,
+      compute: computeLabel(device), deviceSetting: gpuChosen ? 'GPU' + (st.kind === 'ready' ? ` (${gpuName(st.info)})` : '') : null,
+      experiment: en.exp.tabs[tab], tab, fromResult: !!rep, includeInput: withInput,
+    }, rep, cur, { tokens: en.csv.tokens, tokenIds: en.csv.tokenIds, tokenCount: en.csv.tokenCount })
+    try {
+      await navigator.clipboard.writeText(text)
+      flash(w.condCopied)
+      log.info('experiment', 'Experiment conditions copied', { tab, fromResult: !!rep, withInput })
+    } catch (e) {
+      log.warn('experiment', 'Copying the conditions failed', e)
+      flash(w.copyFailed)
+    }
+  }
+  const cov = tab === 'steer' ? store.steerCoverage() : null
   const n = store.expLog.length
   return (
     <span className="expexport" role="group" aria-label={w.label}>
       {note && <span className="muted small" role="status">{note}</span>}
+      {cov && <span className="csvcov" id="steerCoverage" title={w.coverageTitle}>{w.coverage(cov.gen, cov.genTotal, cov.cmp, cov.cmpTotal)}
+        {cov.cmp < cov.cmpTotal && <button className="bt small-bt" disabled={busy} onClick={() => store.loadAllSteerScores()} title={w.computeRestTitle}>{w.computeRest}</button>}</span>}
       <span title={ready ? w.saveTitle : w.noResult}><button className="bt" disabled={!ready} onClick={save}>⤓ {w.save}</button></span>
       <span title={ready ? w.copyTitle : w.noResult}><button className="bt" disabled={!ready} onClick={() => void copy()}>{w.copy}</button></span>
+      <button className="bt" id="copyConditions" disabled={busy} onClick={() => void copyConditions()} title={w.copyCondTitle}>{w.copyCond}</button>
+      <label className="condin" title={w.withInputTitle}><input type="checkbox" checked={withInput} onChange={e => setWithInput(e.target.checked)} />{w.withInput}</label>
       <span title={n ? w.logTitle : w.logEmpty}><button className="bt" disabled={!n} onClick={saveLog}>⤓ {w.log(n)}</button></span>
       {n > 0 && <button className={'bt' + (confirm ? ' warnbt' : '')} title={w.clearLogTitle} onClick={clear}>{confirm ? w.clearLogConfirm : w.clearLog}</button>}
     </span>

@@ -6,17 +6,58 @@
 //    distributions. This measures the effect at each position even after the free texts differ.
 //
 // Both models share the weights; only the per-run caches are new. The work is split into slices so the page stays
-// responsive, and can be cancelled.
+// responsive, and can be cancelled. When the job's Control asks for the GPU, every forward pass of generate() and
+// readText() is computed on the GPU first (like a Debugger run on the GPU); after a GPU error the job goes on with
+// the CPU.
 
-import { mulberry32, softmaxInPlace, topIndices, unembed, type Step, type Steer } from './model'
+import { mulberry32, softmaxInPlace, topIndices, unembed, type LanguageModel, type Step, type Steer } from './model'
 import { createModel, type Baseline, type GenSettings } from './session'
 import { stopIds, decodeToken } from './tokenizer'
 import type { Weights } from './weights'
 import { Ablation } from './ablation'
+import { createGpuRun, gpuSupports, gpuWeightsFor } from './gpu/runtime'
+import type { GpuRun } from './gpu/run'
+import { deviceStore } from './gpu/device'
+import { log } from '../log'
 
 export interface Control {
   cancelled: boolean
   onProgress?: (phase: string, done: number, total: number) => void
+  /** set when the user picked the GPU: generate() and readText() then compute their passes on the GPU */
+  gpu?: GpuUse
+}
+
+/** GPU use of one job: passes computed on the GPU, and the error that sent the rest of the job to the CPU ('' if none). */
+export interface GpuUse {
+  passes: number
+  error: string
+}
+
+/** Where a job's passes were computed: 'gpu', 'cpu', or 'fallback' (the GPU was picked but failed, so the CPU finished it). */
+export type JobDevice = 'gpu' | 'cpu' | 'fallback'
+
+export const jobDevice = (ctl: Control): JobDevice => (!ctl.gpu ? 'cpu' : ctl.gpu.error ? 'fallback' : ctl.gpu.passes > 0 ? 'gpu' : 'cpu')
+
+/**
+ * Computes the next pass of `model` (tokens `feed` at its positions T, T+1, …) on the GPU and leaves the results for
+ * its forward(), when the job uses the GPU. `slot` holds this model's GPU run (its own KV cache). On an error the
+ * job goes on with the CPU.
+ */
+async function gpuPass(model: LanguageModel, feed: number[], ablation: Ablation, steer: Steer | null, ctl: Control, slot: { run: GpuRun | null }) {
+  const g = ctl.gpu
+  if (!g || g.error || !gpuSupports(model.w)) return
+  try {
+    slot.run ??= createGpuRun(await gpuWeightsFor(model.w))
+    model.gpuPass = await slot.run.pass(model.embedRows(feed), model.T, feed.length, ablation, steer)
+    g.passes++
+  } catch (e) {
+    model.gpuPass = null
+    g.error = e instanceof Error ? e.message : String(e)
+    slot.run?.dispose()
+    slot.run = null
+    log.error('gpu', 'GPU pass failed: this Experiment job goes on with the CPU', e)
+    deviceStore.reportRunError(g.error)
+  }
 }
 
 export class Cancelled extends Error { constructor() { super('Cancelled') } }
@@ -62,6 +103,8 @@ export interface CompareResult {
   /** first generated token where the two free texts differ, or -1 */
   divergeAt: number
   ms: number
+  /** where the passes were computed (missing in results made before this was recorded) */
+  device?: JobDevice
 }
 
 const SLICE_MS = 30
@@ -88,17 +131,24 @@ export async function generate(weights: Weights, prompt: number[], settings: Gen
   const rng = mulberry32(settings.seed)
   const stops = stopIds()
   const ids: number[] = [], probs: Float32Array[] = []
+  const slot = { run: null as GpuRun | null }
   let finishReason = `Reached the ${settings.maxNewTokens}-token limit`
-  while (ids.length < settings.maxNewTokens) {
-    const feed = ids.length === 0 ? prompt : [ids[ids.length - 1]]
-    if (model.T + feed.length > model.cfg.nCtx) { finishReason = 'Context limit reached'; break }
-    ctl.onProgress?.(phase, ids.length, settings.maxNewTokens)
-    const id = await drive(model.forward(feed, ids.length, settings, rng), ctl)
-    const p = Float32Array.from(model.lastLogits!)
-    softmaxInPlace(p)
-    ids.push(id)
-    probs.push(p)
-    if (stops.includes(id)) { finishReason = `Stop token ${decodeToken(id)}`; break }
+  try {
+    while (ids.length < settings.maxNewTokens) {
+      const feed = ids.length === 0 ? prompt : [ids[ids.length - 1]]
+      if (model.T + feed.length > model.cfg.nCtx) { finishReason = 'Context limit reached'; break }
+      ctl.onProgress?.(phase, ids.length, settings.maxNewTokens)
+      await gpuPass(model, feed, ablation, steer, ctl, slot)
+      if (ctl.cancelled) throw new Cancelled()
+      const id = await drive(model.forward(feed, ids.length, settings, rng), ctl)
+      const p = Float32Array.from(model.lastLogits!)
+      softmaxInPlace(p)
+      ids.push(id)
+      probs.push(p)
+      if (stops.includes(id)) { finishReason = `Stop token ${decodeToken(id)}`; break }
+    }
+  } finally {
+    slot.run?.dispose()
   }
   return { ids, probs, finishReason, ms: performance.now() - t0 }
 }
@@ -112,6 +162,13 @@ export async function readText(weights: Weights, prompt: number[], text: number[
   const model = createModel(weights, ablation, steer)
   const all = [...prompt, ...text.slice(0, -1)]
   if (all.length > model.cfg.nCtx) throw new Error(`Context limit (${model.cfg.nCtx} tokens) reached`)
+  const slot = { run: null as GpuRun | null }
+  try {
+    await gpuPass(model, all, ablation, steer, ctl, slot)
+  } finally {
+    slot.run?.dispose()
+  }
+  if (ctl.cancelled) throw new Cancelled()
   await drive(model.forward(all, 0, { temperature: 0, topK: 0, topP: 1 }, mulberry32(0)), ctl)
   const { nEmbd: d, nVocab, nLayer } = model.cfg
   const x = model.residualRows(nLayer)
@@ -147,7 +204,24 @@ export function rankOf(p: Float32Array, id: number): number {
 const top = (p: Float32Array, other: Float32Array, k = 5): TopEntry[] =>
   topIndices(p, k).map(id => ({ id, p: p[id], otherP: other[id], otherRank: rankOf(other, id) }))
 
+/** Full distributions behind a list of scores (kept out of the objects so exports and logs stay small). */
+const distMap = new WeakMap<PosScore[], { base: Float32Array[]; other: Float32Array[] }>()
+
+/** Keep the full distributions of scores made elsewhere (scorePositions does it for its own). */
+export function keepDists(scores: PosScore[], base: Float32Array[], other: Float32Array[]) { distMap.set(scores, { base, other }) }
+
+/** The unmodified run's and the changed run's full distribution at each position (temperature 1), for scores made by scorePositions. */
+export function distsOf(scores: PosScore[]): { base: Float32Array[]; other: Float32Array[] } | null {
+  return distMap.get(scores) ?? null
+}
+
 export function scorePositions(base: RunOut, ablRead: Float32Array[]): PosScore[] {
+  const out = scoreList(base, ablRead)
+  distMap.set(out, { base: base.probs, other: ablRead })
+  return out
+}
+
+function scoreList(base: RunOut, ablRead: Float32Array[]): PosScore[] {
   return base.ids.map((target, i) => {
     const pb = base.probs[i], pa = ablRead[i]
     return {
@@ -170,5 +244,5 @@ export async function compare(weights: Weights, prompt: number[], settings: GenS
   const abl = await generate(weights, prompt, settings, ablation, ctl, 'Model with parts switched off')
   ctl.onProgress?.('Reading the unmodified text with parts switched off', 0, 1)
   const read = await readText(weights, prompt, base.ids, ablation, ctl)
-  return { prompt, settings, ablation, base, abl, scores: scorePositions(base, read), divergeAt: firstDifference(base.ids, abl.ids), ms: performance.now() - t0 }
+  return { prompt, settings, ablation, base, abl, scores: scorePositions(base, read), divergeAt: firstDifference(base.ids, abl.ids), ms: performance.now() - t0, device: jobDevice(ctl) }
 }

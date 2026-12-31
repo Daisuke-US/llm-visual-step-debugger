@@ -15,7 +15,7 @@ import { createModel, type GenSettings } from './session'
 import { encode, eot } from './tokenizer'
 import type { Weights } from './weights'
 import { Ablation } from './ablation'
-import { Cancelled, generate, readText, scorePositions, type Control, type PosScore, type RunOut } from './compare'
+import { Cancelled, generate, jobDevice, readText, scorePositions, type Control, type JobDevice, type PosScore, type RunOut } from './compare'
 
 export interface SteerVector {
   layer: number
@@ -47,6 +47,8 @@ export interface SteerResult {
   /** the unsteered residual stream entering `vec.layer` at the prompt's last token (null for a one-token prompt, whose only position is never steered) */
   promptRow: Float32Array | null
   ms: number
+  /** where the passes were computed (missing in results made before this was recorded) */
+  device?: JobDevice
 }
 
 /** The scales of a sweep: −max, −max/2, 0, max/2, max (or just 0 and max). */
@@ -130,7 +132,7 @@ export async function steerSweep(weights: Weights, prompt: number[], settings: G
     const out = await generate(weights, prompt, settings, Ablation.none, ctl, `Generating with strength ${scale}`, steerOf(vec, scale))
     runs.push({ ...out, scale })
   }
-  return { prompt, settings, vec, runs, promptRow, ms: performance.now() - t0 }
+  return { prompt, settings, vec, runs, promptRow, ms: performance.now() - t0, device: jobDevice(ctl) }
 }
 
 /** The steered model reads the unmodified (scale 0) text: probability of each of its tokens and KL, per position. */

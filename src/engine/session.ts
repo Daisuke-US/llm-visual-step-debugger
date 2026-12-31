@@ -20,6 +20,17 @@ export interface GenSettings extends SampleSettings {
   seed: number
 }
 
+/** A mid-run change of the edited formulas: the first op computed with the new ones. */
+export interface EditChange {
+  tokenIndex: number
+  /** op index within that token's pass */
+  index: number
+  /** edits switched on from there */
+  count: number
+  /** the change came while a GPU-computed pass was under way, so it starts at the next token */
+  afterGpu: boolean
+}
+
 export interface TokenRecord {
   id: number
   tokenIndex: number
@@ -57,8 +68,17 @@ export class Session {
   readonly patch: Patch | null
   /** the unmodified model's run on the same prompt, when this run was started from the Experiment page */
   readonly baseline: Baseline | null
-  /** edited formulas of this run (Debugger; at most MAX_EDITS, none overlapping), [] for none */
-  readonly edits: readonly FormulaEdit[]
+  /**
+   * edited formulas of this run (Debugger; at most MAX_EDITS, none overlapping), [] for none: the ones the next
+   * computed ops use. applyEdits() can change them mid-run; editChanges says from where.
+   */
+  edits: readonly FormulaEdit[]
+  /** every mid-run change of the edits (applyEdits), oldest first; [] when the run kept the edits it started with */
+  editChanges: EditChange[] = []
+  /** edits waiting for the next forward pass, because the current pass came from the GPU (null: none waiting) */
+  private deferredEdits: readonly FormulaEdit[] | null = null
+  /** applyEdits() is bringing the original model up to the current step */
+  preparing = false
   /**
    * With an edit: the unedited model, run in lockstep on the same tokens (the edited run's), so every step can be
    * compared with the original formula's value. shadowSteps[i] matches steps[i].
@@ -67,6 +87,8 @@ export class Session {
   private shadowRng: Rng | null = null
   private shadowGen: Generator<Step, number> | null = null
   shadowSteps: Step[] = []
+  /** the original model runs in lockstep (the run has, or had, an edited formula), so steps can be compared */
+  get compared(): boolean { return this.shadow !== null }
   /** With an edit: the unedited model's own text from the same prompt (computed in the background), or null while it runs */
   originalText: { ids: number[]; done: boolean } | null = null
   private originalCancel = false
@@ -92,8 +114,8 @@ export class Session {
   private tokenStart = 0
   /** this run computes on the GPU (the user picked GPU and the model supports it), until a GPU error */
   usingGpu: boolean
-  /** the user picked GPU, but this run computes on the CPU because a formula is edited */
-  readonly cpuForEdit: boolean
+  /** the user picked GPU, but this run computes on the CPU because a formula is edited (from the start or mid-run) */
+  cpuForEdit: boolean
   /** why the GPU stopped being used in this run ('' if it did not) */
   gpuError = ''
   private gpuRun: GpuRun | null = null
@@ -182,7 +204,7 @@ export class Session {
    * baseline's (after the texts differ, the two models read different contexts and are not compared).
    */
   baselineAt(ti: number): Float32Array | null {
-    if (this.edits.length) return this.shadowProbs(ti)
+    if (this.shadow) return this.shadowProbs(ti)
     const b = this.baseline
     if (!b || ti >= b.probs.length) return null
     for (let i = 0; i < ti; i++) if (this.generated[i]?.id !== b.ids[i]) return null
@@ -253,6 +275,7 @@ export class Session {
       if (this.model.T + feed.length > this.model.cfg.nCtx) { this.finish('Context limit reached'); return null }
       log.debug('session', `Token #${this.generated.length + 1}: forward pass started`, { newTokens: feed.length, contextTokens: this.model.T + feed.length })
       this.tokenStart = performance.now()
+      if (this.deferredEdits) { this.model.edits = this.deferredEdits; this.deferredEdits = null }
       this.gen = this.model.forward(feed, this.generated.length, this.settings, this.rng)
       this.steps = []
       this.cursor = -1
@@ -441,6 +464,96 @@ export class Session {
   continue() { this.cmd('continue'); return this.run(() => false, true) }
   runToEnd() { this.cmd('run to end'); return this.run(() => false, false) }
   pause() { this.cmd('pause'); this.stopRequested = true }
+
+  /** true when applyEdits() can change the formulas now: the run is paused and has ops left to compute */
+  get canApplyNow(): boolean { return !this.running && !this.finished && this.steps.length > 0 }
+
+  /**
+   * Change the edited formulas without starting again: every op computed from now on uses `edits` (the ops already
+   * computed, and the keys and values cached for earlier tokens, stay as they were). On the first edit of a run the
+   * original model is first brought up to this step, so the two can be compared from here on. When the current pass
+   * came from the GPU, the new formulas take effect from the next token, which is computed on the CPU.
+   */
+  async applyEdits(edits: readonly FormulaEdit[]) {
+    if (!this.canApplyNow) return
+    this.stopAuto('formulas changed')
+    const mid = this.gen !== null
+    const gpuPassNow = mid && !!this.steps[0]?.gpu
+    // the first op computed with the new formulas
+    const at = !mid ? { tokenIndex: this.generated.length, index: 0 }
+      : gpuPassNow ? { tokenIndex: this.generated.length + 1, index: 0 } : { tokenIndex: this.steps[0].tokenIndex, index: this.steps.length }
+    if (edits.length && !this.shadow) {
+      this.running = true
+      this.preparing = true
+      this.notify()
+      try { await this.catchUpShadow() } catch (e) { log.error('session', 'Original model catch-up failed', e) }
+      this.preparing = false
+      this.running = false
+      if (this.originalCancel) return
+      if (!this.originalText) void this.runOriginal(this.model.w)
+    }
+    if (edits.length && this.usingGpu) {
+      this.usingGpu = false
+      this.cpuForEdit = true
+      this.gpuRun?.dispose()
+      this.gpuRun = null
+    }
+    this.edits = edits
+    if (gpuPassNow) this.deferredEdits = edits
+    else { this.model.edits = edits; this.deferredEdits = null }
+    const change: EditChange = { ...at, count: edits.length, afterGpu: gpuPassNow }
+    this.editChanges.push(change)
+    log.info('session', `Formulas changed mid-run: ${edits.length} edited, from token #${at.tokenIndex + 1} op ${at.index + 1}${gpuPassNow ? ' (this token came from the GPU; the next one is computed on the CPU)' : ''}`,
+      { edits: edits.map(e => ({ op: e.kind, layer: e.layer, formula: e.expr })), device: this.usingGpu ? 'GPU (WebGPU)' : this.cpuForEdit ? 'CPU (formula edited)' : 'CPU' })
+    this.notify()
+  }
+
+  /**
+   * Create the original (unedited) model and run it over the tokens read so far, and over the ops of the current pass
+   * already taken, so it stands where this run stands. Until the first edit this run's model is unedited too, so the
+   * two hold the same cached keys and values. Works in slices so the page stays responsive.
+   */
+  private async catchUpShadow() {
+    const sh = createModel(this.model.w, this.ablation, this.steer)
+    sh.patch = this.patch
+    const rng = mulberry32(this.settings.seed)
+    let t = performance.now()
+    const slice = async () => {
+      if (performance.now() - t > 25) { await new Promise(res => setTimeout(res, 0)); t = performance.now() }
+    }
+    const feedOf = (k: number) => (k === 0 ? this.prompt : [this.generated[k - 1].id])
+    let last: Step[] = []
+    for (let k = 0; k < this.generated.length; k++) {
+      const gen = sh.forward(feedOf(k), k, this.settings, rng)
+      const steps: Step[] = []
+      for (let r = gen.next(); !r.done; r = gen.next()) {
+        steps.push(r.value)
+        if (r.value.kind === 'logits') this.shadowLogits.set(k, r.value.data)
+        await slice()
+        if (this.originalCancel) return
+      }
+      last = steps
+    }
+    let shadowGen: Generator<Step, number> | null = null
+    if (this.gen) {
+      // the pass under way: take as many ops as this run has taken
+      const k = this.generated.length
+      shadowGen = sh.forward(feedOf(k), k, this.settings, rng)
+      last = []
+      while (last.length < this.steps.length) {
+        const r = shadowGen.next()
+        if (r.done) break
+        last.push(r.value)
+        if (r.value.kind === 'logits') this.shadowLogits.set(k, r.value.data)
+        await slice()
+        if (this.originalCancel) return
+      }
+    }
+    this.shadow = sh
+    this.shadowRng = rng
+    this.shadowGen = shadowGen
+    this.shadowSteps = last
+  }
 
   /** Called when this run is replaced by a new one, so its timer does not keep stepping. */
   dispose() {

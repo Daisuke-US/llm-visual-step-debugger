@@ -1,6 +1,7 @@
 // Patching tab of the Experiment page: run a clean and a corrupted prompt, put one place of the clean run into the
 // corrupted run at a time, and show how much of the answer comes back as heat maps.
 import { useMemo, useSyncExternalStore } from 'react'
+import { Info } from './Info'
 import { decodeToken, showToken } from '../engine/tokenizer'
 import type { ModelDef } from '../engine/models'
 import type { PatchSite } from '../engine/model'
@@ -214,7 +215,7 @@ function Picked({ r, c, label }: { r: PatchResult; c: PatchCell; label: string }
   return (
     <>
       <p className="h">{tp.picked(label)}</p>
-      <p style={{ margin: '0 0 8px' }}>{restore ? tp.restored : tp.broken} <b style={{ color: c.share >= 0 ? '#9cc0ff' : '#ff8a82' }}>{sharePct(c.share)}</b></p>
+      <p style={{ margin: '0 0 8px' }}>{restore ? tp.restored : tp.broken} <b style={{ color: c.share >= 0 ? '#9cc0ff' : '#ff8a82' }}>{sharePct(c.share)}</b> <Info k="recovery" /></p>
       <table className="t5">
         <thead><tr><th /><th className="n">LD</th><th className="n">p({ac})</th><th className="n">p({ax})</th></tr></thead>
         <tbody>

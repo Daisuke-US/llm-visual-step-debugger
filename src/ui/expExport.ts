@@ -129,7 +129,7 @@ export function logRow(r: Report, tabName: string): LogRow {
 
 // ---------- shared pieces ----------
 
-function settingsItems(s: GenSettings, w: W): [string, Cell][] {
+export function settingsItems(s: GenSettings, w: W): [string, Cell][] {
   return [
     [w.temperature, num(s.temperature)], [w.topK, s.topK || null], [w.topP, num(s.topP)], [w.seed, s.seed], [w.maxNew, s.maxNewTokens],
   ]
@@ -142,7 +142,7 @@ export function promptItems(label: string, ids: number[], tok: Tok, w: W): [stri
 const top1 = (top: { id: number; p: number }[], tok: Tok): Cell[] => (top[0] ? [tok.show(top[0].id), num(top[0].p)] : [null, null])
 export const topText = (top: { id: number; p: number }[], tok: Tok) => top.slice(0, 3).map(x => `${tok.show(x.id)} ${(x.p * 100).toFixed(1)}%`).join(', ')
 
-function scoreRows(scores: PosScore[], tok: Tok, lead: Cell[] = []): Cell[][] {
+export function scoreRows(scores: PosScore[], tok: Tok, lead: Cell[] = []): Cell[][] {
   return scores.map((s, i) => [...lead, i + 1, s.target, tok.show(s.target), num(s.pBase), num(s.pAbl), num(s.pAbl - s.pBase), num(s.kl), ...top1(s.baseTop, tok), ...top1(s.ablTop, tok)])
 }
 

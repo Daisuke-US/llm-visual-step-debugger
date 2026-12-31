@@ -79,7 +79,7 @@ export function NetworkView({ weights, session, openWeight }: { weights: Weights
             ? <Comp label={'norm · ' + tn.finalRms} shape={`${cfg.nEmbd}`} n={M(size('norm.weight'))} color="var(--G)" w="norm.weight" />
             : <Comp label={'ln_f · ' + tn.finalLn} shape={`${cfg.nEmbd}×2`} n={M(size('ln_f.weight') + size('ln_f.bias'))} color="var(--G)" w="ln_f.weight" />}
           <Comp label={tn.logits(llama ? 'embed_tokens' : 'wte')} shape={`${cfg.nEmbd}×${cfg.nVocab}`} n={tn.shared} color="var(--G)" w={llama ? 'embed_tokens.weight' : 'wte.weight'} />
-          <Comp label={tn.sampling} shape="repetition penalty · temperature · top-k · top-p" n="" color="var(--G)" />
+          <div className="comp wrap" style={{ '--c': 'var(--G)', cursor: 'default' } as React.CSSProperties}><span>{tn.sampling}</span><span className="mn muted">repetition penalty · temperature · top-k · top-p</span></div>
         </div>
         <div className="pn netdetail">
           <p className="h">{tn.detail(shownBlock, following)}<span>{tn.detailHint(blockParams(shownBlock).toLocaleString())}</span></p>

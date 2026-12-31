@@ -6,6 +6,7 @@
 // - Neural net (NetView.tsx): the whole network as a tower, every MLP neuron of the newest token lighting up.
 // Loaded only when the page is opened (three.js is not part of the main bundle).
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { Info } from './Info'
 import type { Session } from '../engine/session'
 import { showToken } from '../engine/tokenizer'
 import { rowAt, softmaxDone, headRows, attentionRow, mixValues, kvBytesPerToken, keyReads, contextLevel, formatBytes, attnCalc, type HeadPick } from '../engine/kv3d'
@@ -188,7 +189,7 @@ function Kv3D({ view, session, onOpenDebugger, openNetwork, start, onShowFilter 
         <p className="h">{tk.show}</p>
         {view === 'terrace' && <>{toggle(tk.avgLane, showAvg, setShowAvg)}{toggle(tk.rail, showRail, setShowRail)}</>}
         {view === 'spiral' && <>{toggle(tk.flow, showFlow, setShowFlow)}{toggle(tk.hideSmall, hideSmall, setHideSmall)}</>}
-        {view === 'arcs' && <>{opt(arcs, setArcs, 'allArcs', tk.allArcs)}{opt(arcs, setArcs, 'showShare', tk.share)}{opt(arcs, setArcs, 'hideSmall', tk.hideSmall)}{opt(arcs, setArcs, 'labelTop', tk.labelTop)}</>}
+        {view === 'arcs' && <>{opt(arcs, setArcs, 'allArcs', tk.allArcs)}{opt(arcs, setArcs, 'showShare', tk.share)}<Info k="valueShare" />{opt(arcs, setArcs, 'hideSmall', tk.hideSmall)}{opt(arcs, setArcs, 'labelTop', tk.labelTop)}</>}
         {view === 'heatmap' && <>{opt(heat, setHeat, 'hideSink', tk.hideSink)}{opt(heat, setHeat, 'top3', tk.top3)}</>}
         {view === 'text' && <>{opt(text, setText, 'ranks', tk.ranks)}{opt(text, setText, 'spaces', tk.spaces)}{opt(text, setText, 'percent', tk.percent)}</>}
         {!flat && toggle(tk.animate, animate, setAnimate)}
@@ -379,7 +380,7 @@ function Detail({ session, layer, head, query, pos, weights, out, stale, onOpen 
   return (
     <div className="pn kv3d-card kv3d-slab">
       <p className="h">{tk.selTitle(head === 'avg' ? tk.avgLaneLabel : `H${head}`, <span className="mn">“{tok}”</span>, pos)}</p>
-      <div className="kv"><b>{tk.attnWeight}</b><span className="mn hot">{w.toFixed(3)} ({tk.rank(rank)})</span></div>
+      <div className="kv"><b>{tk.attnWeight}<Info k="attnWeight" /></b><span className="mn hot">{w.toFixed(3)} ({tk.rank(rank)})</span></div>
       {score !== undefined && <div className="kv"><b>{tk.scoreBefore}</b><span className="mn">{score.toFixed(3)}</span></div>}
       <div className="kv"><b>{tk.cachedSince}</b><span className="mn">{pos < session.prompt.length ? tk.promptPass : tk.tokenN(pass + 1)} · {tk.reused(Math.max(0, curPass - pass))}</span></div>
       <button className="lnk kv3d-calcbtn" onClick={toggleCalc} aria-expanded={calcOpen}>{calcOpen ? tk.calcHide : tk.calcShow}</button>

@@ -7,7 +7,8 @@ import { atTemperature, type ColumnResult, type SampleColumn, type SamplingResul
 import { byteMap, variantLines, type NextToken, type SplitMode, type SplitResult, type VariantRow } from '../engine/tokenization'
 import { cleanColumn, SAMPLE_COLUMNS, SAMPLE_LEN, SAMPLE_RUNS, type ExperimentStore } from './experiment'
 import { useT } from './i18n'
-import { pct, PromptBox, ResultPane, stored, type OpenDebugger, type PromptState } from './ExperimentView'
+import { pct, PromptBox, ResultPane, type OpenDebugger, type PromptState } from './ExperimentView'
+import { readSettings } from './saved'
 import { Bar, Study3D, usePick } from './StudyViews'
 import { SamplingScene, type SampleTreeData } from './three/samplingScene'
 import type { ModelDef } from '../engine/models'
@@ -48,7 +49,7 @@ export function SampleTab({ store, model, p, onOpenDebugger }: TabProps) {
   const stale = r && JSON.stringify(r.settings) !== JSON.stringify(settings)
   const sel = store.sampSel
   const group = r && sel ? r.columns[sel.col]?.groups[sel.group] : undefined
-  const home: GenSettings = { ...model.defaults, ...stored<GenSettings>('lsd.settings.' + model.id) }
+  const home: GenSettings = readSettings(model)
   const setCol = (i: number, c: Partial<SampleColumn>) => store.setOpts({ sampCols: opts.sampCols.map((x, k) => (k === i ? { ...x, ...c } : x)) })
   const clean = (i: number) => store.setOpts({ sampCols: opts.sampCols.map((x, k) => (k === i ? cleanColumn(x) : x)) })
   const total = opts.sampCols.reduce((a, c) => a + (c.temperature <= 0 ? 1 : opts.sampRuns), 0)

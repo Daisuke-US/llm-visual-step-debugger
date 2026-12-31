@@ -5,6 +5,7 @@ import { sourceStore, type SourceKind } from '../engine/sources'
 import { log } from '../log'
 import { useT } from './i18n'
 import { LangSwitch } from './LangSwitch'
+import { SafetyBadge, unregisteredReason } from './Safety'
 import type { Weights } from '../engine/weights'
 import { deviceStore, gpuDevice, gpuName, type DeviceChoice } from '../engine/gpu/device'
 import { gpuSupports } from '../engine/gpu/runtime'
@@ -198,6 +199,7 @@ export function SettingsView({ currentModel, loaded, weights }: { currentModel: 
               <span className="mname">{m.name}{inUse && <span className="badge">{ts.inUse}</span>}<span className="muted"> · {m.repo}</span></span>
               <button className="bt" disabled={busy} onClick={() => run(`Remove ${m.name} from the browser cache`, () => clearModelCache(m))}>{ts.remove}</button>
             </p>
+            <PathLine label={ts.version} value={m.revision} />
             {m.files.map(f => {
               const used = sourceStore.get(m.id, f)
               const st = files[`${m.id}/${f}`] ?? {}
@@ -221,6 +223,13 @@ export function SettingsView({ currentModel, loaded, weights }: { currentModel: 
                       {used ? ts.readFrom(<b>{t.sources[used.kind]}</b>, `${mb(used.bytes)} · ${used.time.slice(0, 19).replace('T', ' ')} · ${used.ms} ms`) : ts.notRead}
                     </span>
                   </div>
+                  {used && (
+                    <div className="safetyrow">
+                      <div><SafetyBadge checks={[used.check]} /> <span className="muted small">{used.check.status === 'verified' ? t.safety.matches : unregisteredReason(t.safety, used.check)}</span></div>
+                      {used.check.sha256 && <PathLine label="SHA-256" value={used.check.sha256} />}
+                      {f === 'model.safetensors' && <div className="muted small">{t.safety.structureOk} · {used.check.status === 'verified' ? t.safety.numbersKnown : t.safety.numbersOk}</div>}
+                    </div>
+                  )}
                   {used?.kind === 'picked' && (
                     <div className="srcrow used">
                       <span className="step">–</span>

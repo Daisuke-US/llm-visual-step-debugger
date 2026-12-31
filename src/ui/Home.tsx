@@ -1,16 +1,19 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
+import { Info } from './Info'
 import type { Draft } from './ContextGauge'
 import { encode } from '../engine/tokenizer'
 import { chatText, chatTokens, type TokenRole } from '../engine/chat'
 import { TokenChips, RoleLegend } from './TokenChips'
 import { clearWeightCache } from '../engine/weights'
 import { stepsPerToken, ARCHS } from '../engine/model'
+import { BlockedPanel, SafetyBadge } from './Safety'
 import type { ModelDef, ModelId } from '../engine/models'
 import type { GenSettings, Session } from '../engine/session'
 import type { LoadState } from './App'
 import type { Ablation } from '../engine/ablation'
 import { useT } from './i18n'
 import { toAscii } from './asciiClean'
+import { readChat, readSettings, writeChat, writeSettings, type ChatState } from './saved'
 
 /** true when the app runs from `npm start` or `npm run dev` on this PC; false on a hosted copy such as GitHub Pages */
 const isLocalDev = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname)
@@ -34,9 +37,6 @@ const CHAT_SAMPLES = [
   'Give me three tips for studying for an exam.',
   'Translate "good morning" into French.',
 ]
-
-type PromptMode = 'chat' | 'raw'
-interface ChatState { mode: PromptMode; system: string }
 
 /** Read a JSON value from localStorage, or null. */
 function stored<T>(key: string): T | null {
@@ -80,6 +80,8 @@ const mb = (b: number) => (b / 1048576).toFixed(0) + ' MB'
 interface Props {
   load: LoadState
   onRetry: () => void
+  /** delete the browser's copy of the model's files, then load it again */
+  onReloadFresh: () => void
   onStart: (tokens: number[], s: GenSettings, mode: 'step' | 'continue' | 'all', roles: TokenRole[] | null) => void
   session: Session | null
   models: ModelDef[]
@@ -93,24 +95,20 @@ interface Props {
   onDraft?: (d: Draft) => void
 }
 
-export function Home({ load, onRetry, onStart, session, models, onPickModel, onLocalFile, ablation, onEditAblation, onClearAblation, onDraft }: Props) {
+export function Home({ load, onRetry, onReloadFresh, onStart, session, models, onPickModel, onLocalFile, ablation, onEditAblation, onClearAblation, onDraft }: Props) {
   // The text you type is shared by all models, so it stays when you switch models (it starts empty: no built-in
   // question can take its place). Settings, the system message and the prompt format are kept per model.
   const t = useT()
   const tl = t.home
-  const mid = load.model.id
-  const chatDef = load.model.chat
-  const legacy = mid === 'gpt2'
+  const model = load.model
+  const chatDef = model.chat
   const [prompt, setPrompt] = useState(() => { try { return localStorage.getItem('lsd.text') ?? '' } catch { return '' } })
-  const [chat, setChat] = useState<ChatState>(() => {
-    const saved = stored<Partial<ChatState>>('lsd.chat.' + mid)
-    return { mode: saved?.mode === 'raw' ? 'raw' : 'chat', system: typeof saved?.system === 'string' ? saved.system : chatDef?.defaultSystem ?? '' }
-  })
-  const [s, setS] = useState<GenSettings>(() => ({ ...load.model.defaults, ...(stored<GenSettings>('lsd.settings.' + mid) ?? (legacy ? stored<GenSettings>('lsd.settings') : null)) }))
+  const [chat, setChat] = useState<ChatState>(() => readChat(model))
+  const [s, setS] = useState<GenSettings>(() => readSettings(model))
   const [showSystem, setShowSystem] = useState(false)
   useEffect(() => { save('lsd.text', prompt) }, [prompt])
-  useEffect(() => { if (chatDef) save('lsd.chat.' + mid, { mode: chat.mode, system: chat.system }) }, [mid, chatDef, chat])
-  useEffect(() => { save('lsd.settings.' + mid, s) }, [mid, s])
+  useEffect(() => { if (chatDef) writeChat(model, chat) }, [model, chatDef, chat])
+  useEffect(() => { writeSettings(model, s) }, [model, s])
 
   const useChat = !!chatDef && chat.mode === 'chat'
   // the tokenizer follows the loaded model, so re-tokenize when the weights change
@@ -228,7 +226,7 @@ export function Home({ load, onRetry, onStart, session, models, onPickModel, onL
                 title={cfg ? tl.maxOutTitle(noRoom ? '0' : maxOut.toLocaleString(), cfg.nCtx.toLocaleString(), tokens.length.toLocaleString()) : undefined} />
                 {cfg && <small id="maxNewLimit" className="muted" title={tl.maxOutTitle(noRoom ? '0' : maxOut.toLocaleString(), cfg.nCtx.toLocaleString(), tokens.length.toLocaleString())}>{tl.maxOutUpTo(noRoom ? '0' : maxOut.toLocaleString())}</small>}
                 {cfg && !noRoom && !lowMax && s.maxNewTokens < maxOut && <button id="maxNewToMax" className="linkish tomax" onClick={() => setS(o => ({ ...o, maxNewTokens: maxOut }))}>{tl.toMax}</button>}</label>
-              <label>{tl.temperature}<input id="temp" {...num('temperature', 0.1)} /><small className="muted">0 – 3</small></label>
+              <label><span>{tl.temperature}<Info k="temperature" /></span><input id="temp" {...num('temperature', 0.1)} /><small className="muted">0 – 3</small></label>
               <label>{tl.topK}<input id="topk" {...num('topK')} />{cfg && <small className="muted"><Pieces parts={tl.topKRange(cfg.nVocab.toLocaleString())} /></small>}</label>
               <label>{tl.topP}<input id="topp" {...num('topP', 0.05)} /><small className="muted">0 – 1</small></label>
               <label title={tl.repPenaltyTitle}>{tl.repPenalty}<input id="repPenalty" {...num('repetitionPenalty', 0.05)} />
@@ -307,6 +305,7 @@ export function Home({ load, onRetry, onStart, session, models, onPickModel, onL
             {models.map(m => (
               <button key={m.id} id={'model-' + m.id} className={'model' + (m.id === load.model.id ? ' on' : '')} onClick={() => onPickModel(m.id)} disabled={load.loading && m.id === load.model.id}>
                 <span className="nm">{m.name}<small>{m.year} · {m.maker}</small></span>
+                {m.id === load.model.id && <SafetyBadge checks={load.weights ? load.checks : []} blocked={!!load.blocked && load.blocked.source !== 'picked'} />}
                 <dl>
                   <dt>{tl.mParams}</dt><dd>{m.params}</dd><dt>{tl.mBlocks}</dt><dd>{tl.modelValue(m.blocks)}</dd><dt>{tl.mHeads}</dt><dd>{m.heads}</dd>
                   <dt>{tl.mVocab}</dt><dd>{m.vocab}</dd><dt>{tl.mDownload}</dt><dd>{m.download}</dd>
@@ -324,10 +323,11 @@ export function Home({ load, onRetry, onStart, session, models, onPickModel, onL
           )}
           {load.declined && (
             <div className="dlnote">
-              <span className="muted">{t.download.notDownloaded(load.model.name)}</span>
-              <button className="bt small" onClick={onRetry}>{t.download.again}</button>
+              <span className="muted">{load.declined === 'download' ? t.download.notDownloaded(load.model.name) : t.safety.notUsed}</span>
+              <button className="bt small" onClick={onRetry}>{load.declined === 'download' ? t.download.again : t.safety.loadPublished(load.model.name)}</button>
             </div>
           )}
+          {load.blocked && <BlockedPanel error={load.blocked} model={load.model} onRetry={onRetry} onReloadFresh={onReloadFresh} />}
           {load.error && (
             <div>
               <p className="err">{tl.loadError(load.error)}</p>
@@ -338,7 +338,7 @@ export function Home({ load, onRetry, onStart, session, models, onPickModel, onL
             </div>
           )}
           <div style={{ display: 'flex', gap: 8, marginTop: 10, flexWrap: 'wrap' }}>
-            <label className="bt">{tl.loadLocal}<input type="file" accept=".safetensors" hidden onChange={e => pickFile(e.target.files?.[0])} /></label>
+            <label className="bt">{tl.loadLocal}<input type="file" accept=".safetensors" hidden onChange={e => { pickFile(e.target.files?.[0]); e.target.value = '' /* so the same file can be chosen again */ }} /></label>
             <button className="bt" onClick={async () => { await clearWeightCache(); }}>{tl.clearCache}</button>
           </div>
         </div>

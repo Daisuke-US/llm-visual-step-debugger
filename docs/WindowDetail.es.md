@@ -24,6 +24,7 @@ Otros idiomas: [English](WindowDetail.md) · [简体中文](WindowDetail.zh-CN.m
   - 0-3. Notación
   - 0-4. Lista de páginas
   - 0-5. Relación entre páginas (la sesión y el seguimiento del depurador)
+  - 0-6. Definiciones de las medidas
 - [1. Partes comunes a todas las páginas](#1-partes-comunes-a-todas-las-páginas)
   - 1-1. Estructura de la ventana
   - 1-2. Barra superior
@@ -151,6 +152,46 @@ Las pestañas de las páginas marcadas con «No» se ven grises y no se pueden p
 - **Avanzar**: los comandos de paso se pueden dar desde tres sitios: la barra de herramientas del Depurador, los botones de la barra de estado de depuración (en las páginas distintas del Depurador) y el teclado (en las páginas Depurador, Red, 2D, 3D, Pesos y Análisis). Venga de donde venga el comando, avanza la misma sesión.
 - **Ajustes del experimento**: los factores definidos en la pestaña «Desactivar o escalar partes» de la página Experimento también se aplican a las ejecuciones iniciadas desde Inicio (2-4). El steering solo se aplica a las ejecuciones iniciadas con «Abrir en el Depurador» en la página Experimento.
 
+### 0-6. Definiciones de las medidas
+
+Varios valores tienen al lado un pequeño **ⓘ**. Al pasar el ratón por encima (o enfocarlo con Tab) se ve una definición de una línea; al hacer clic se abre la ayuda en la definición correspondiente de abajo. La definición de una línea es la primera frase de cada entrada.
+
+#### Respuesta recuperada (recuperación)
+
+Cuánto de la distancia en la diferencia de logits (LD) de las dos respuestas, de la ejecución rota a la limpia, se recuperó: (LD de la ejecución con intercambio − LD de la rota) / (LD de la limpia − LD de la rota), con LD = logit de la respuesta limpia − logit de la otra respuesta. 100 % = recuperada del todo; más de 100 % significa que superó a la ejecución limpia; menos de 0 %, que se movió en sentido contrario. Se muestra en la pestaña «Intercambiar valores (patching)». Con la dirección «romper», la misma fórmula mide cuánto se rompió.
+
+#### Divergencia KL
+
+Cuánto difieren dos distribuciones del siguiente token, en nats: KL(p ‖ q) = Σ p log(p / q), donde p es la ejecución sin cambios y q la cambiada (q se limita a un mínimo de 10⁻¹² para que un token que la ejecución cambiada descarta no dé infinito). 0 = iguales. No es simétrica: KL(p ‖ q) y KL(q ‖ p) son distintas. Se muestra en las comparaciones por posición de la página Experimento.
+
+#### Entropía
+
+Lo repartida que está una distribución, en nats: H(p) = −Σ p log p. 0 = un token es seguro; el máximo es log(tamaño del vocabulario) cuando todos los tokens son igual de probables (unos 10.8 en GPT-2). Se usa en las explicaciones y lecciones; la app no la muestra como número.
+
+#### Logit
+
+La puntuación bruta de un token antes de Softmax: el vector residual final normalizado por la fila del token en la matriz de salida (ninguno de los dos modelos tiene sesgo de salida). Solo importan las diferencias: sumar el mismo número a todos los logits da las mismas probabilidades. Se muestra en la vista de logits del Depurador.
+
+#### Similitud coseno
+
+Cuánto se parecen las direcciones de dos vectores: cos = a·b / (|a| |b|). 1 = misma dirección, 0 = sin relación (perpendiculares), −1 = opuestas. La longitud de los vectores no cuenta. Se muestra en la pestaña «Posición» y en la pestaña «Trayectoria residual».
+
+#### Norma L2 (longitud del vector)
+
+La longitud de un vector: |x| = √(Σ xᵢ²). Se muestra como longitud del vector de dirección y del flujo residual en la pestaña «Sumar una dirección (steering)».
+
+#### Peso de atención
+
+Cuánto lee una posición de consulta cada posición anterior: una fila de Softmax(Q Kᵀ / √d_head) con máscara causal. Los pesos de una fila suman 1. Se muestra en la página 3D (espiral KV, vistas 2D).
+
+#### Aporte del valor (value share)
+
+Parte de la salida de una cabeza que viene de cada posición en caché: wⱼ · |Vⱼ| / Σₖ wₖ · |Vₖ|, donde w es el peso de atención y |V| la longitud del vector valor de esa posición. Un peso grande sobre un valor corto aporta poco a la salida. Son las barras verdes de la vista de arcos 2D.
+
+#### Temperatura
+
+El número por el que se dividen los logits antes de Softmax: p = Softmax(logits / T). Menos de 1 afila la distribución, más de 1 la aplana; 0 toma siempre el primer token (voraz). Las comparaciones de la página Experimento se miden siempre a temperatura 1. Se ajusta en Inicio (2-7).
+
 ---
 
 ## 1. Partes comunes a todas las páginas
@@ -203,6 +244,7 @@ Con el paso automático activado (1-4), toda la ventana tiene un marco naranja y
 | Registros | Logs | Pestaña | — | Abre Registros. Siempre se puede pulsar |
 | Ajustes | Settings | Pestaña | — | Abre Ajustes. Siempre se puede pulsar |
 | Nombre del origen (la última parte del estado del modelo) | — | Enlace | — | Abre la página Ajustes. Descripción emergente «Mostrar las rutas completas y las URL de los archivos del modelo» (Show the full paths and URLs of the model files) |
+| Por defecto / Con cambios (N) | Defaults / Changed (N) | Botón | Por defecto | Aparece cuando el modelo se ha cargado. Cuántas condiciones de ejecución difieren de los valores por defecto del modelo cargado; abre su lista con el restablecimiento (abajo). Descripción emergente: «Condiciones de ejecución distintas de los valores por defecto de este modelo. Haz clic para verlas y restablecerlas.» |
 | Dispositivo de cálculo («Cálculo: CPU (JavaScript)», «Cálculo: GPU», …) | Compute: CPU (JavaScript), … | Botón | Cálculo: CPU (JavaScript) | Abre la página Ajustes. El texto y el color dependen del dispositivo de cálculo (abajo). Descripción emergente: el nombre de la GPU o el motivo por el que calcula la CPU, y «Dónde se hacen los cálculos. Haz clic para cambiarlo en Ajustes.» |
 | EN / ES / 中文 / 日本語 | Igual | Botones de opción | Al principio se elige según el idioma del navegador; después, el último idioma elegido | Cambia el idioma de la interfaz (abajo) |
 | ? Ayuda | ? Help | Botón | Cerrada | Abre o cierra el panel de ayuda (abajo). Descripción emergente «Ayuda: qué muestra cada pantalla, búsqueda, instalación, licencia (F1)» |
@@ -261,7 +303,25 @@ Se muestra en todas las páginas. Con la GPU elegida (11-7) aparece resaltado, p
 | GPU elegida, pero la GPU falló en la ejecución actual (continuó en la CPU) | «Error de GPU: se usa la CPU» (GPU error: CPU in use), fondo amarillo |
 
 - Las versiones azul y amarilla nunca se reducen a «…» aunque la barra sea estrecha.
-- La versión gris de la CPU se oculta cuando la ventana mide 1.580 px de ancho o menos, para que nunca quede reducida a una o dos letras; la página Ajustes sigue mostrando el dispositivo de cálculo. Con 1.800 px o menos, el botón **? Ayuda** muestra solo el «?» (la descripción emergente sigue igual).
+- La versión gris de la CPU es solo «CPU» cuando la ventana mide 2.400 px de ancho o menos. Con 1.800 px o menos, el botón **? Ayuda** muestra solo el «?» y el interruptor **Grabación** solo su punto (las descripciones emergentes siguen igual), para dejar sitio al nombre del modelo. En una ventana de 820 px de ancho o más, el nombre del modelo nunca se recorta con «…»: primero ceden los parámetros y el origen, y si aún no cabe, la parte derecha de la barra pasa a una segunda fila.
+
+#### Condiciones de ejecución (Por defecto / Con cambios)
+
+El botón a la izquierda del dispositivo de cálculo dice **Por defecto** (Defaults, gris) o **Con cambios (N)** (Changed (N), amarillo) cuando N condiciones difieren de los valores por defecto del modelo cargado. Los ajustes de una visita anterior siguen vigentes tras reiniciar, así que esto muestra de un vistazo si una ejecución los usa.
+
+| Se cuenta | Se aplica a |
+| --- | --- |
+| Los seis ajustes de generación de Inicio; en SmolLM2 también el formato del prompt y el mensaje del sistema | Todas las ejecuciones, también desde Inicio |
+| Cada cabeza, atención completa y MLP desactivada o escalada (una por una) | Todas las ejecuciones, también desde Inicio |
+| Las opciones de cada pestaña de Experimento, las fórmulas activadas en ¿Y si…? y una dirección traída de Encontrar una dirección | Solo la página Experimento |
+| Las fórmulas activadas en el Depurador | Solo esta ejecución del Depurador |
+
+- No se cuentan ni se restablecen: el prompt, el dispositivo de cálculo (una elección para todos los modelos) y los ajustes de pantalla como el idioma, la disposición, las vistas 3D y la pestaña de Experimento abierta.
+- Un clic abre la lista **Condiciones de ejecución** (Run conditions) con el modelo y el dispositivo de cálculo en uso y, para cada condición, su nombre, **Por defecto**, **Ahora** y **Se aplica a**. Del mensaje del sistema solo se muestra el número de caracteres; **Mostrar el texto** lo abre.
+- **↺ Restablecer las condiciones de este modelo** (Reset this model’s conditions) pregunta una vez más bajo la lista y después restablece todo lo que contiene. Las fórmulas editadas se desactivan, no se borran. Se conservan el prompt, el registro de experimentos, los ajustes de otros modelos, los de pantalla y el dispositivo de cálculo. Una ejecución ya empezada conserva sus condiciones; los valores por defecto se usan desde la próxima, también tras reiniciar.
+- `Esc`, **Cerrar** o un clic fuera cierran la lista.
+- **Aviso al arrancar**: si los ajustes restaurados de la última visita difieren de los valores por defecto, abajo a la derecha aparece «Se restauraron tus últimos ajustes: con cambios (N)» con **Detalles** (abre la lista) y ✕. Desaparece a los 8 segundos, pero se queda mientras el ratón está encima. Con los valores por defecto no aparece nada.
+- La advertencia sobre partes desactivadas bajo los botones de inicio de Inicio se muestra como antes.
 
 #### Ayuda
 
@@ -279,6 +339,10 @@ El botón **? Ayuda** del extremo derecho de la barra abre el panel de ayuda a l
 
 - Teclas: `F1` abre o cierra la ayuda, `Ctrl`+`K` (`⌘`+`K`) la abre con el foco en el cuadro de búsqueda, `Esc` dentro del panel la cierra.
 - El texto es el de estos documentos (`docs/WindowDetail*.md` y `docs/MANUAL*.md`) en el idioma de la interfaz; se carga la primera vez que se abre la ayuda.
+
+#### Modo grabación
+
+**Grabación** (Interruptor, también Alt+R) y **▾** (Botón) están a la izquierda del cambio de idioma. El modo grabación es para clases y grabaciones de pantalla: oculta el medidor de CPU / memoria / GPU y su panel, la primera línea de la barra de estado inferior (versión y últimas acciones), los textos grises de ayuda y las pistas bajo los controles, y las pistas 3D de «qué hace un clic». Se mantienen el nombre del modelo, las partes desactivadas o cambiadas, los avisos, los errores y las notas de «recalculando». No cambia nada de la ejecución ni de los ajustes. El menú ▾ tiene dos casillas que se aplican mientras el modo está activo: **Sin tooltips** (activada por defecto: no se muestran los tooltips del navegador ni los 3D) y **Números más grandes** (títulos, probabilidades y tablas algo más grandes). La elección se guarda en el navegador.
 
 ### 1-3. Indicador de contexto
 
@@ -891,6 +955,30 @@ Formato de la lista de la etiqueta:
 | Cargar .safetensors local… | Load local .safetensors… | Botón | Abre un selector de archivos (solo muestra `.safetensors`). Carga el archivo elegido y decide por los nombres de los pesos si tiene formato GPT-2 o SmolLM2 (Llama). En formato SmolLM2, `config.json` y `tokenizer.json` se leen de SmolLM2-135M-Instruct. El origen pasa a ser «archivo elegido en Inicio». La sesión actual se descarta |
 | Borrar la caché del navegador | Clear browser cache | Botón | Borra todos los archivos de modelo guardados en la caché del navegador. El modelo cargado sigue en memoria |
 
+#### Comprobación de seguridad de los archivos del modelo
+
+Cada archivo se comprueba cada vez que se lee, antes de usar sus valores. Con GPT-2 esto añadió unos 0,6 segundos en nuestra medición; depende del equipo.
+
+| Comprobación | Qué busca |
+| --- | --- |
+| Origen | Las descargas vienen de una versión fija de Hugging Face, no de la más reciente |
+| Huella | El SHA-256 del archivo debe ser igual al del archivo publicado |
+| Estructura | Sin datos ocultos, de más o de menos, y solo los pesos propios de ese tipo de modelo |
+| Números | Sin NaN ni infinitos (se omite si la huella coincide) |
+
+El resultado es una marca en la tarjeta del modelo. Los detalles están en la página Ajustes (11-6).
+
+| Marca | Significado | Qué ocurre |
+| --- | --- | --- |
+| ✓ Verificado (Verified) | Todos los archivos son los publicados | El modelo se carga como siempre |
+| ! No registrado (Unregistered) | El archivo está bien formado, pero no se puede saber quién lo hizo | Con un archivo que elegiste, primero pregunta «¿Usar (nombre del archivo)?». «Usarlo de todos modos» (Use it anyway) lo carga. «Cancelar» (Cancel, o Esc) no carga nada, y un botón ofrece el modelo publicado |
+| × Bloqueado (Blocked) | El archivo no pasó una comprobación | La carga se detiene. Un recuadro rojo da el motivo y cómo reemplazar el archivo |
+
+- El botón del recuadro rojo depende de dónde estaba el archivo: «Borrar y cargar de nuevo» (Delete and load again) para la caché del navegador (pregunta antes de descargar), y «Reintentar» (Retry) para un archivo de `public/models`, después de ejecutar la orden `npm run download-model` con `--replace` que se muestra.
+- Un archivo elegido por ti que queda bloqueado nunca se usa. La marca no aparece en la tarjeta, porque el modelo publicado no tiene ningún problema.
+- La huella solo se puede calcular en localhost o HTTPS. En otros casos, los archivos cuentan como no registrados.
+- «Verificado» significa que el archivo es el que publicó su autor. No juzga lo que escribe el modelo.
+
 ### 2-7. ④ Ajustes de generación
 
 Seis campos numéricos y un botón, en una fila a la derecha del encabezado «Prompt» (en una ventana estrecha pasan a más líneas, bajo el encabezado). Estos ajustes solo afectan a las operaciones «Probabilidades» y «Muestreo» del final del cálculo. El cálculo hasta los logits no cambia.
@@ -1353,13 +1441,13 @@ Al elegir una celda en la tabla central o pulsar una ficha de «Dimensiones más
 
 | Elemento | Contenido |
 | --- | --- |
-| Fichas | Los tokens del prompt y los generados (1-10). Los generados tienen marco verde |
+| Fichas | Los tokens del prompt y los generados (1-10). Los generados tienen marco verde. Se ven tres filas de fichas; si hay más, se desplaza. Mientras se ve el final, sigue a los tokens nuevos |
 | Ficha «? siguiente» | Al final mientras la generación no ha terminado (en inglés «next») |
 | Al pulsar una ficha | Selecciona la fila de ese token en la tabla central y cambia la Inspección y «Dimensiones más grandes» a esa fila. La fila elegida se conserva al avanzar (si cambia el número de filas, pasa a la última) |
 
 #### Respuesta hasta ahora (en ejecuciones con plantilla de chat, tras generar al menos un token)
 
-Encabezado «Respuesta hasta ahora» (Answer so far). La respuesta generada como texto, sin tokens especiales. Se desplaza si ocupa más de unas 5 líneas. Mientras se ve el final, se desplaza sola hasta abajo al añadirse tokens.
+Encabezado «▸ Respuesta hasta ahora» (Answer so far). Al principio está plegada, porque las fichas de arriba muestran los mismos tokens. Pulsa el encabezado para abrirla o plegarla; se mantiene así hasta recargar la aplicación. Abierta: la respuesta generada como texto, sin tokens especiales. Se desplaza si ocupa más de unas 5 líneas. Mientras se ve el final, se desplaza sola hasta abajo al añadirse tokens.
 
 #### Línea de operaciones
 
@@ -1469,7 +1557,7 @@ La fórmula se calcula para **cada valor por separado** (elemento a elemento), a
 
 | Parte | Contenido |
 | --- | --- |
-| Variantes | **Fórmula original** y las variantes de la operación. Al pulsar una, su fórmula pasa a la casilla (solo se aplica con el botón Aplicar) |
+| Variantes | **Fórmula original** y las variantes de la operación. Al pulsar una, su fórmula pasa a la casilla (solo se aplica con el botón Aplicar). Al pasar el ratón se ve su fórmula. Si el número del botón no es el de la fórmula (Temperatura 0,5 da `s * 2`, porque dividir por 0,5 es lo mismo que multiplicar por 2), el texto al pasar el ratón y una línea bajo la casilla explican por qué |
 | Deslizadores | Aparecen bajo las variantes al elegir una con deslizador (α, β, c). Al moverlo, su valor se escribe en la fórmula; solo se ejecuta con Aplicar |
 | Casilla | `g =` y similares a la izquierda; en la casilla, el lado derecho. Máximo 120 caracteres |
 | Línea de comprobación | «OK: esta fórmula se puede usar.» en verde, o un mensaje en rojo con la posición del carácter y la fórmula con el carácter erróneo marcado |
@@ -1477,8 +1565,10 @@ La fórmula se calcula para **cada valor por separado** (elemento a elemento), a
 | Nombres | Los nombres de esta operación y su significado |
 | Funciones | `relu gelu silu sigmoid tanh exp log sqrt abs sin cos min max clip pi` (`min`/`max` reciben 2 valores, `clip(x, lo, hi)` 3) |
 | Dónde | Solo en operaciones dentro de un bloque: Este bloque (N) o Todos los bloques |
+| Estos bloques / Cabezas (v1.1) | **Estos bloques**: una lista de bloques como `0-3, 7` (números y rangos separados por comas; uno solo equivale a Este bloque, todos a Todos los bloques). **Cabezas** (solo Puntuaciones de atención y Softmax): las cabezas de consulta que usan la fórmula editada, como `0, 3`; vacío = todas. Una lista incorrecta se muestra en rojo y los botones no se pueden pulsar. Las ediciones de la misma operación no pueden compartir un bloque, aunque sus cabezas difieran |
 | ▶ Aplicar y ejecutar desde el inicio | Pone la fórmula editada en la lista **Fórmulas modificadas**, activada (una fila de la misma operación y lugar se reemplaza), y vuelve a ejecutar el mismo prompt y ajustes desde el primer token con todas las ediciones activas; se detiene en esta operación del primer token. Se conservan los puntos de interrupción y los cambios del Experimento. Se rechaza con una línea roja bajo los botones cuando ya hay 6 ediciones activas, o cuando otra edición activa cambia la misma operación en un lugar que se solapa (por ejemplo Todos los bloques y el Bloque 5): desactívala primero. Aplicar la fórmula original equivale a Volver a la fórmula original |
 | ＋ Solo aplicar | Pone igual la fórmula editada en la lista, activada, pero no ejecuta de nuevo: la fila se marca «sin aplicar» y el panel dice «En la lista, sin aplicar: …». Añade así hasta 6 ediciones y pulsa una vez **▶ Aplicar y ejecutar desde el inicio** en la lista. Mismos límites y rechazos que Aplicar. Con la fórmula original, desactiva en la lista la edición de esta operación |
+| ▶ Aplicar desde aquí | Pone igual la fórmula editada en la lista, activada, y sigue con esta ejecución: cada operación que se calcule desde ahora usa las fórmulas activadas (ver «Aplicar durante la ejecución» abajo). Mismos límites y rechazos que Aplicar. Desactivado mientras la ejecución calcula y cuando ya ha terminado (su ayuda emergente indica entonces ejecutar de nuevo desde el inicio). Con la fórmula original, desactiva desde aquí la edición de esta operación |
 | ↺ Volver a la fórmula original | Desactiva la edición que cambia esta operación aquí (se queda en la lista) y ejecuta de nuevo desde el inicio; las demás ediciones siguen activas (solo cuando esta operación está editada) |
 
 Fórmulas rechazadas: vacías, demasiado largas, nombres o funciones desconocidos, una función sin paréntesis o con un número de valores incorrecto, paréntesis que no cuadran, dos valores sin operador, números mal escritos, más de 80 partes o 24 niveles de paréntesis. La fórmula la lee el analizador propio de la app; no se ejecuta JavaScript.
@@ -1490,12 +1580,27 @@ Hasta **6 ediciones** pueden estar activas a la vez; una edición de Todos los b
 | Parte | Muestra y acción |
 | --- | --- |
 | Encabezado | **✎ Fórmulas modificadas**, **N / 6 activas** y, mientras la lista difiere de esta ejecución, la línea ámbar «Sin aplicar: esta ejecución aún usa las fórmulas de antes de tus cambios. Aplica para ejecutar de nuevo desde el inicio.» |
+| Plegada en una línea | Mientras todas las entradas están desactivadas y esta ejecución usa las fórmulas originales, solo se ve la línea **▸ ✎ Fórmulas modificadas**, **0 / 6 activas** y «Todas las ediciones están desactivadas: esta ejecución usa las fórmulas originales.», para dar más altura a la operación actual. Pulsa el encabezado para abrir la lista con sus botones, y otra vez (**▾**) para plegarla. Una ejecución nueva la vuelve a plegar. Siempre está abierta mientras haya una entrada activada o esta ejecución use una modificación o la haya usado antes (para seguir mostrando los textos) |
 | ▶ Aplicar y ejecutar desde el inicio | Ejecuta de nuevo desde el primer token con las filas activas y se detiene en la primera operación editada. Desactivado si no hay cambios pendientes |
+| ▶ Aplicar desde aquí | Usa las filas activas en esta ejecución desde la próxima operación que se calcule, sin ejecutar de nuevo. Desactivado si no hay cambios pendientes, mientras calcula y cuando la ejecución ha terminado |
 | ↺ Desactivar todas y ejecutar | Desactiva todas las filas (se quedan en la lista) y ejecuta de nuevo desde el inicio con las fórmulas originales |
-| Una fila | Casilla SÍ/NO, operación · dónde (Bloque N, Todos los bloques; nada fuera de los bloques), fórmula original → editada (naranja), «sin aplicar» cuando la fila difiere de esta ejecución, ✎ (editar la fórmula en la fila: Intro o Guardar, Esc o Cancelar; la fórmula original misma se rechaza) y ✕ (quitar). Una fila desactivada se ve atenuada y conserva su fórmula |
+| Una fila | Casilla SÍ/NO, operación · dónde (Bloque N, Todos los bloques; nada fuera de los bloques), fórmula original → editada (naranja), «sin aplicar» cuando la fila difiere de esta ejecución, ✎ (editar la fórmula en la fila: Intro o Guardar, Esc o Cancelar; la fórmula original misma se rechaza) y ✕ (quitar). Una fila desactivada se ve atenuada y conserva su fórmula. Dónde muestra una lista de bloques como «Bloques 0–3, 7» y las cabezas como «· cabezas 0, 3». Las fórmulas se componen para leerlas (nombres en cursiva, · para ×, barra de fracción para /, √ con barra, exponentes elevados); la descripción emergente las muestra tal como se escribieron |
 | Activar una fila | Se rechaza con una línea roja bajo la fila cuando ya hay 6 activas («Como máximo 6 ediciones pueden estar activas a la vez. Desactiva una primero.») o cuando otra fila activa cambia la misma operación en un lugar que se solapa («Otra edición activa ya cambia esta operación (…). Desactívala primero.»). Los ajustes actuales se mantienen |
 
 Activar, editar y quitar filas solo cambia la lista; la ejecución cambia al pulsar **▶ Aplicar y ejecutar desde el inicio**. El orden de las ediciones no importa: cada operación usa su propia fórmula, y una operación editada alimenta a la siguiente como siempre. La columna, el texto y la diferencia Original comparan siempre con el modelo sin ninguna edición.
+
+#### Aplicar durante la ejecución
+
+**▶ Aplicar desde aquí** (en el panel o en la lista) cambia las fórmulas de la ejecución en curso en lugar de empezar de nuevo. La primera operación calculada tras pulsarlo es la primera con las fórmulas nuevas: una operación que aún está por delante en el token actual las usa en este token; una ya pasada, desde el siguiente token. Los pasos ya calculados quedan como estaban, igual que las claves y valores guardados de los tokens anteriores (la atención de los tokens posteriores los sigue leyendo), así que el resultado puede diferir de **▶ Aplicar y ejecutar desde el inicio** con las mismas fórmulas. Al retroceder con ◀ Atrás se ven los pasos guardados: el cambio empieza en la primera operación aún no calculada.
+
+| Lugar | Muestra |
+| --- | --- |
+| Fórmulas modificadas (bajo la lista) | Una línea ámbar por cambio: «⇢ Cambiado durante la ejecución: N ediciones activas desde Token #T · Bloque B · Operación.» («todas las ediciones desactivadas» si se desactivaron todas), y después «Los pasos calculados antes, y las claves y valores guardados de los tokens anteriores, conservan las fórmulas con que se calcularon: el resultado puede diferir de una ejecución desde el inicio.» |
+| Primer cambio de una ejecución | Primero el modelo original se pone al día hasta el paso actual (calcula los tokens hasta aquí): la lista muestra «Preparando el modelo original para comparar (calculando los tokens hasta aquí)…» y los botones quedan desactivados hasta terminar. Después la comparación (Editado / Original / Diferencia, columna Original, ambos textos) funciona como en una ejecución editada desde el inicio; los pasos anteriores al cambio son iguales en ambos |
+| Un paso calculado antes del cambio | El cuadro de la fórmula muestra la fórmula con que se calculó el paso, y la línea ámbar «Este paso se calculó antes de cambiar las fórmulas durante la ejecución: muestra la fórmula con que se calculó.» cuando la operación tiene ahora otra fórmula |
+| Barra de estado | **✎ Fórmula editada** con «(desde Token #T · Bloque B · Operación)» del último cambio |
+| GPU elegida | Un token que se está calculando en la GPU no puede cambiar a mitad: ese token conserva los resultados de la GPU, el cambio empieza en el siguiente token y la ejecución sigue en la CPU. La línea del cambio añade «Ese token se calculó en la GPU, así que el cambio empieza en el siguiente token, en la CPU.» |
+| Registros | session: «Formulas changed mid-run: N edited, from token #T op K» con las fórmulas y el dispositivo |
 
 #### Durante una ejecución editada
 
@@ -1507,9 +1612,9 @@ Activar, editar y quitar filas solo cambia la lista; la ejecución cambia al pul
 | Sobre el cuerpo | **Mostrar: Editado / Original / Diferencia** y «Comparado con la fórmula original: mayor cambio …, cambio medio … (…% del tamaño original).» o «Mismos valores que con la fórmula original.» El modelo original se ejecuta a la par con los mismos tokens, así que cada operación se puede comparar. Diferencia es editado − original (no en Probabilidades ni Muestreo) |
 | Red (pila de llamadas) | Una etiqueta naranja **EDIT** en la operación editada y una pequeña barra naranja en cada operación (y fila de bloque) cuya salida difiere de la original; su descripción da el tamaño del cambio |
 | Candidatos al siguiente token | T=1 · editado / original: la columna derecha es la probabilidad con la fórmula original sobre el mismo texto |
-| Barra de estado inferior | Junto a los ajustes de la ejecución, en naranja: **✎ Fórmula editada** (con **×N** cuando hay N activas) y cada edición como dónde · operación · fórmula editada, separadas por `\|`; la descripción emergente las lista una por línea. El registro guarda la ejecución como "New run (Modified: N formula(s) edited)" con las ediciones. Mientras la lista difiere de la ejecución, también **✎ N activas, sin aplicar** (amarillo), y bajo la lista «Esta ejecución usa las fórmulas originales. N ediciones están activas pero sin aplicar: …» cuando la ejecución no tiene ediciones |
+| Barra de estado inferior | Junto a los ajustes de la ejecución, en naranja: **✎ Fórmula editada** (con **×N** cuando hay N activas) y cada edición como dónde · operación · fórmula editada, separadas por `\|`; la descripción emergente las lista una por línea. El registro guarda la ejecución como "New run (Modified: N formula(s) edited)" con las ediciones. Mientras la lista difiere de la ejecución, también **✎ N activas, sin aplicar** (amarillo), y bajo la lista «Esta ejecución usa las fórmulas originales. N ediciones están activas pero sin aplicar: …» cuando la ejecución no tiene ediciones. Tras **✎ Fórmula editada**, la página dice si usa la ejecución editada: «se usa en esta página» (verde) en Depurador, Red, 2D, 3D y Análisis; «una ejecución nueva desde Inicio usa las fórmulas originales» en Inicio; «no se usa aquí (la pestaña ¿Y si…? tiene su propia lista)» en Experimento; «los pesos no cambian» en Pesos |
 | Barra superior, con GPU elegida | En amarillo **GPU elegida: CPU mientras se edita una fórmula**. Una fórmula editada se calcula solo en la CPU (la banda también lo dice). Al volver a la fórmula original se usa de nuevo la GPU |
-| Página Experimento | «Las fórmulas editadas en el Depurador no se aplican aquí: Experimento siempre usa las fórmulas originales.» a la derecha de las pestañas |
+| Página Experimento | «Las fórmulas editadas en el Depurador no se aplican aquí: Experimento siempre usa las fórmulas originales (la pestaña ¿Y si…? tiene su propia lista).» a la derecha de las pestañas (no en la pestaña ¿Y si…?, 9-29) |
 
 Si la fórmula da NaN o ±∞ en algún punto, la ejecución se detiene y el estado dice «La fórmula editada dio un valor que no es un número (NaN o ∞) en el bloque N, operación; la ejecución se detuvo».
 
@@ -2747,6 +2852,14 @@ Las columnas calculadas se conservan; cuando se genera un token nuevo, solo se c
 
 Una celda cuya primera opción es un token especial (`<|endoftext|>`, `<|im_end|>` …) lleva un marco punteado sin etiqueta (las celdas son estrechas). Al pasar el cursor se muestran su ID y su significado. La lista «Top 5 de la celda bajo el cursor» muestra la etiqueta como en el Depurador (3-10).
 
+#### Seguir un token
+
+La tarjeta **Seguir un token** de la columna derecha (bajo el top 5) recibe un token: escríbelo y pulsa **Seguir** o Intro (el espacio inicial forma parte del token, así que ` Ottawa` y `Ottawa` son distintos; `#N` elige el token con id N), o pulsa **⌖** junto a un token del top 5. Un texto de más de un token da un error que dice cuántos tokens son. Mientras se sigue un token:
+
+- cada celda muestra **⌖N**, el puesto del token en todo el vocabulario en esa profundidad y posición;
+- una tabla muestra, para la columna elegida (al principio la última; haz clic en el encabezado de otra columna para cambiarla), cada profundidad (0 = embedding, n = tras el bloque n − 1, la última = salida) con la probabilidad y el puesto del token. Por debajo de 0.01 % la probabilidad se muestra como «<0.01%» (no es cero), y el puesto dice cuánto ha bajado;
+- **Dejar de seguir** lo termina. El token seguido se comparte con la página Experimento (9-7) y se suelta al cargar otro modelo.
+
 ### 8-5. Todas las cabezas de atención
 
 #### Disposición
@@ -2824,6 +2937,8 @@ La página Experimento interviene en el cálculo del modelo y muestra cómo camb
 | Posición | Position | Poner la misma palabra en otras posiciones, cambiar el orden y ver cómo guarda el modelo las posiciones | Ninguna: la misma palabra en varias posiciones, dos órdenes de palabras y los embeddings de posición o RoPE en 3D (9-23) |
 | Tokenización | Tokenization | Ver cómo se cortan en tokens distintas formas de escribir lo mismo, y pasar un texto cortado de forma inusual | Ninguna: ejecuta cada forma de escribir una vez; también puede pasar un texto como tokens inusuales (9-26) |
 | Muestreo | Sampling | Generar muchas veces desde el mismo prompt con hasta tres ajustes de muestreo y comparar lo que sale | Ninguna: solo cambian los ajustes de muestreo y las semillas (9-22) |
+| Destilación | Distillation | Dos alumnos (vectores de puntuaciones) aprenden la distribución del siguiente token del modelo en un prompt: uno solo de su primera respuesta, el otro de la distribución completa | Ninguna: el modelo solo se lee una vez (9-28) |
+| ¿Y si…? (fórmulas) | What if (formulas) | Cambiar fórmulas del modelo y compararlo con el modelo original: textos, KL, entropía y puesto del siguiente token, el interior del modelo, un barrido de un número | Fórmulas de las operaciones elegidas, en un bloque o en todos (9-29) |
 
 Las descripciones emergentes en inglés son, por orden, «Multiply the output of heads, attention or MLPs by a factor (0 = switch off) and compare with the unmodified model» y «Add the difference of two prompts to the residual stream at one block, with several strengths, and compare the texts».
 
@@ -2854,7 +2969,7 @@ Las descripciones emergentes en inglés son, por orden, «Multiply the output of
                                                          ⤓ Guardar CSV  Copiar tabla  ⤓ Guardar registro (n)  Borrar registro
 ```
 
-Las pestañas están en cinco grupos, en orden de aprendizaje, cada uno con un marco y un pequeño título: **Apagar partes**, **Direcciones**, **Leer el interior**, **Entrada** y **Salida**. Un grupo que aún no tiene pestañas (Salida) no se muestra. Si la fila es demasiado estrecha, los grupos enteros pasan a la línea siguiente. En una ventana de hasta 600 px de ancho (un teléfono), un desplegable **Grupo** (cada grupo con su número de pestañas) sustituye a los títulos y solo se muestran las pestañas del grupo elegido; elegir un grupo abre su primera pestaña. Mientras hay una ejecución, el desplegable y las demás pestañas no se pueden usar.
+Las pestañas están en siete grupos, en orden de aprendizaje, cada uno con un marco y un pequeño título: **Apagar partes**, **Cambiar fórmulas**, **Direcciones**, **Leer el interior**, **Entrada**, **Salida** y **Entrenar un alumno**. Un grupo que aún no tiene pestañas (Salida) no se muestra. Si la fila es demasiado estrecha, los grupos enteros pasan a la línea siguiente. En una ventana de hasta 600 px de ancho (un teléfono), un desplegable **Grupo** (cada grupo con su número de pestañas) sustituye a los títulos y solo se muestran las pestañas del grupo elegido; elegir un grupo abre su primera pestaña. Mientras hay una ejecución, el desplegable y las demás pestañas no se pueden usar.
 
 La barra de herramientas y el área de debajo dependen de la pestaña elegida.
 
@@ -3050,7 +3165,7 @@ Desactivado: cabezas 9.6, 9.9, 10.0
 | Elemento | Texto (español) | Inglés | Contenido |
 | --- | --- | --- | --- |
 | Encabezado | Texto generado | Generated text | — |
-| A la derecha del encabezado | «los dos textos son iguales» o «los textos difieren desde el token n.º 2 (en rojo)», y el tiempo empleado (segundos) | the two texts are the same / the texts differ from token #2 (red) | — |
+| A la derecha del encabezado | «los dos textos son iguales» o «los textos difieren desde el token n.º 2 (en rojo)», y el tiempo empleado (segundos). Con GPU elegida en Ajustes: « · GPU» (azul) si la calculó la GPU, o « · CPU (falló la GPU)» (amarillo) si la GPU falló durante el trabajo y la CPU lo terminó | the two texts are the same / the texts differ from token #2 (red) | — |
 | Etiqueta de la fila 1 | Sin modificar | Unmodified | Los tokens generados por el modelo sin modificar |
 | Etiqueta de la fila 2 | Partes desactivadas (cuando todos los factores son 0) / Cambiado (cuando algún factor no es 0) | Parts off / Changed | Los tokens generados por el modelo con los factores aplicados |
 | Colores de las fichas | — | — | El primer token distinto es rojo. Los anteriores, iguales en ambos, comparten un color. Los posteriores se muestran diferenciados |
@@ -3111,11 +3226,19 @@ La columna de resultados de cada pestaña (Desactivar o escalar, Patching, Steer
 | --- | --- |
 | Recalculando con un resultado ya mostrado | Aviso azul «Recalculando… El resultado de abajo es el anterior.» y el resultado anterior atenuado |
 | Patching y Oclusión (su resultado se completa mientras avanza) | «Calculando… El resultado se completa mientras avanza.» (sin atenuar) |
-| Cancelado | Aviso naranja «Se canceló esta ejecución. El resultado de abajo es el anterior.» (Patching / Oclusión: «… está incompleto.») |
-| Fallo | El error y «Esta ejecución falló. El resultado de abajo es el anterior.» (Patching / Oclusión: «… está incompleto.») |
+| Cancelado | Aviso naranja «Se canceló esta ejecución. El resultado de abajo es el anterior.» (Patching / Oclusión / un barrido de What if con algunos valores ya calculados: «… está incompleto.») |
+| Fallo | El error y «Esta ejecución falló. El resultado de abajo es el anterior.» (Patching / Oclusión / un barrido de What if con algunos valores ya calculados: «… está incompleto.») |
 | Terminado | Sin aviso |
 
 Para grabar la pantalla y automatizar, el elemento de la columna (`.respane`) lleva `data-result-state` = `empty` (nunca ejecutado), `running`, `fresh`, `stale` (las entradas cambiaron), `cancelled` o `error`, `data-run-id` (el número de ejecuciones iniciadas en esa pestaña; +1 al empezar cada una) y `aria-busy` mientras se ejecuta. Una ejecución terminó cuando `data-run-id` ha subido y `data-result-state` es `fresh`.
+
+#### Seguir un token
+
+Bajo el top 5, la tarjeta **Seguir un token** funciona como en el logit lens (8-4): escribe un token o pulsa **⌖** junto a cualquier token de la tabla del top 5. Para cada posición, una tabla muestra el token de esa posición, la probabilidad y el puesto del token seguido (todo el vocabulario, temperatura 1) en la ejecución sin cambios y en la cambiada, el cambio en puntos y, si hay un resultado guardado, su probabilidad y puesto en él. Haz clic en una fila para elegir esa posición. La misma tarjeta está bajo la comparación de la pestaña de steering (9-13). Los resultados hechos antes de esta versión muestran «Vuelve a ejecutarlo».
+
+#### Guardar un resultado
+
+**Guardar este resultado** (Botón, sobre las barras) conserva en memoria el resultado mostrado (solo uno; no se graba y se pierde al recargar). Mientras hay uno guardado, una tarjeta con borde discontinuo sobre las barras muestra **Guardado:** con su descripción (el cambio y la probabilidad del primer token), **Guardar este en su lugar** y **Soltar**. Para la posición elegida muestra «n.º N «token»: guardado p → ahora p (± pts)» y los puestos; una línea amarilla en cada barra marca la probabilidad guardada del token de esa posición. Si el resultado guardado leyó otro texto de entrada, la tarjeta lo avisa. Un resultado guardado en la otra pestaña (desactivar ↔ steering) lleva el nombre de su pestaña. Cargar otro modelo lo suelta y lo avisa una vez.
 
 ### 9-8. «Desactivar o escalar partes»: Abrir en el Depurador
 
@@ -3168,7 +3291,7 @@ Red, 2D, 3D y el minidiagrama de la red también marcan las partes cambiadas (1-
 | Temperatura 0 | Temperature 0 | Interruptor | Activado | Compartido con la pestaña de desactivar | — |
 | Máx. de tokens de salida | Max output tokens | Campo numérico | 10, rango 1 a 200 | Compartido con la pestaña de desactivar | — |
 | Abrir en el Depurador | Open in Debugger | Botón | — | 9-14 | Durante la ejecución («Espera a que termine la ejecución»); sin ejecutar aún («Pulsa primero ▶ Generar con cada intensidad»); resultados desfasados («Cambiaron A, B, el bloque, las intensidades, el prompt o los ajustes: pulsa otra vez ▶ Generar con cada intensidad»). Descripción emergente cuando se puede pulsar: «Recorre paso a paso la ejecución de la intensidad elegida: el paso donde se suma el vector está marcado y los candidatos muestran al lado la ejecución de intensidad 0» |
-| Estado | — | Solo texto | — | Durante la ejecución, el nombre de la etapa y « · token 3 de 10…». Tras una ejecución, el tiempo empleado (por ejemplo «4.2 s») | — |
+| Estado | — | Solo texto | — | Durante la ejecución, el nombre de la etapa y « · token 3 de 10…». Tras una ejecución, el tiempo empleado (por ejemplo «4.2 s»). Con GPU elegida en Ajustes: « · GPU» (azul) si la calculó la GPU, o « · CPU (falló la GPU)» (amarillo) si la GPU falló durante el trabajo y la CPU lo terminó | — |
 
 #### Experimento (pestañas de estudios)
 
@@ -3574,6 +3697,10 @@ Reglas de formato:
 | Seguridad | Un texto que empieza por = + − o @ recibe un ' delante, para que la hoja de cálculo no lo lea como fórmula |
 | Qué resultado | La última ejecución terminada de la pestaña, aunque después se hayan cambiado los ajustes |
 
+**Copiar condiciones** (Botón) copia como texto las condiciones del resultado mostrado, una línea `key: value` por dato con claves en inglés (solo el título de la primera línea va en el idioma de la interfaz): versión, commit y fecha de compilación de la app, modelo, formato de entrada (chat o raw, solo SmolLM2), dispositivo de cálculo (`compute`: dónde se calculó el resultado, `GPU`, `CPU` o `CPU (the GPU failed)`; si en Ajustes está elegida la GPU se añade `debugger_device_setting`), experimento (pestaña), si las condiciones son las del resultado mostrado o los ajustes actuales (aún sin resultado), los datos de entrada del bloque [1] y el cambio del bloque [2]. **con el texto de entrada** (Casilla, activada por defecto) incluye el texto del prompt, sus tokens e id; desactivada, solo queda el número de tokens. No se envía nada a ningún sitio.
+
+En la pestaña de steering la fila muestra también **Generados n/n · detallados c/m**: textos generados y comparaciones detalladas (probabilidades por posición) calculadas entre las intensidades distintas de cero. Una intensidad recibe su comparación detallada al elegirla; el CSV solo contiene esas. **Calcular el resto** (Botón, visible mientras falten) calcula las demás.
+
 ### 9-23. Pestaña «Posición»
 
 Muestra cómo sabe el modelo en qué posición está un token. Un transformer lee todos los tokens a la vez, así que el orden hay que añadirlo: GPT-2 suma un vector aprendido para cada posición (el embedding de posición, `wpe`, 1024 × 768) al embedding del token; SmolLM2 no tiene ninguno y, en su lugar, gira las consultas y las claves dentro de la atención un ángulo que crece con la posición (RoPE). La pestaña no usa el prompt compartido con Inicio: sus textos entran como texto plano (sin formato de chat).
@@ -3754,6 +3881,88 @@ Resultados:
 
 ---
 
+### 9-28. Pestaña «Destilación»
+
+Destilación de conocimiento, nivel 1. **Maestro = el modelo LLM cargado. Alumno = un vector de puntuaciones**, un número (un logit) por candidato. Normalmente el alumno también es un modelo pequeño; aquí lo sustituye un vector, para practicar, y no existe un segundo modelo. Dos alumnos aprenden la distribución del siguiente token del maestro en un prompt. La predicción del maestro se lee una vez (el prompt pasa una vez por otra copia del modelo, a temperatura 1); las partes apagadas en otras pestañas y el steering no le afectan, y sus pesos y la ejecución del Debugger no cambian nunca. Sus K siguientes tokens más probables pasan a ser los candidatos. Los dos alumnos empiezan con las mismas puntuaciones y reciben las mismas actualizaciones (descenso de gradiente simple, misma tasa): el **alumno A** solo aprende el token n.º 1 del maestro (entropía cruzada con una etiqueta one-hot, temperatura 1); el **alumno B** aprende toda la distribución del maestro dentro de los candidatos (T² × KL(maestro ‖ alumno) a la temperatura de destilación T; su gradiente es T × (alumno − maestro) a T). El aprendizaje no es aleatorio: los mismos ajustes dan siempre los mismos números. Solo se sortea la palabra que B añade a la frase. La pestaña está en su propio grupo, **Entrenar un alumno**.
+
+| Control (etiqueta) | Tipo | Por defecto | Efecto |
+| --- | --- | --- | --- |
+| ▶ Leer la predicción del maestro | Botón | — | Ejecuta el prompt una vez y pone a los dos alumnos al principio (actualización 0) |
+| Abrir en Debugger | Botón | — | Recorre paso a paso el prompt del maestro (temperatura 0) |
+| Cuadro de definiciones (a la derecha de los botones; debajo en una ventana estrecha) | Texto, siempre visible | — | «Maestro = modelo LLM (nombre del modelo cargado)», «Alumno = vector de puntuaciones (K números, uno por candidato)», con el K en uso, y una línea que dice que un vector sustituye al modelo pequeño |
+| Prompt | Cuadro de prompt | compartido con Inicio | El prompt (formato de chat o texto tal cual, como en Inicio) |
+| Ejemplo | Botones | — | «List: red dog blue cat red» (la lista de animales del estudio S53) · «The capital of France is Tokyo. The capital of France is» (GPT-2 pone Tokyo primero: el maestro se equivoca y el alumno A solo aprende ese error; con otro modelo cargado, la nota bajo los ejemplos no afirma nada y pide mirar si queda primero Tokyo o Paris) |
+| Candidatos (K) | Campo numérico | 5 | 2 – 20 |
+| Temperatura de destilación T | Campo numérico | 1 | 0,1 – 10. Solo se usa mientras aprende el alumno B; no es la temperatura de generación de Inicio y nunca se usa para generar texto |
+| Tasa de aprendizaje | Campo numérico | 1 | 0,001 – 10, igual para los dos alumnos |
+| Logit inicial | Campo numérico | 0 | −10 – 10, todos los candidatos de ambos alumnos (así los dos empiezan con 1/K cada uno) |
+| Volver a los valores por defecto | Botón | — | K 5, T 1, tasa 1, logit inicial 0 |
+| +1 actualización / +10 / +100 | Botones | — | Actualiza a los dos alumnos ese número de veces |
+| ▶ Automático / ⏸ Pausa | Botón | — | Una actualización por fotograma hasta pausar; salir de la pestaña la pausa |
+| ↺ Empezar de nuevo | Botón | — | Los dos alumnos vuelven a los logits iniciales (sin volver a ejecutar el modelo) |
+
+Cambiar un ajuste hace empezar de nuevo a los dos alumnos desde la predicción ya leída del maestro (sin nueva ejecución); un valor fuera de rango se usa en el límite más cercano, y una línea amarilla dice qué valores usan los alumnos. Las actualizaciones se detienen en 10.000.
+
+**Frase destilada** (cuadro verde de la columna izquierda, sobre el prompt, siempre visible) y **Palabra siguiente** (en la tarjeta de entrenamiento). Destila una palabra, añádela al texto y sigue con la siguiente hasta terminar la frase:
+
+| Control (etiqueta) | Tipo | Efecto |
+| --- | --- | --- |
+| Añadir la n.º 1 de A, «…», y seguir → | Botón (naranja) | Añade al texto el token más probable del alumno A, lee al maestro con el texto más largo y los dos alumnos empiezan de nuevo. A copia el n.º 1 del maestro, así que usando solo este botón sale el texto que el maestro escribe a temperatura 0 |
+| Sortear una palabra con B y seguir → | Botón (azul) | Sortea una palabra entre las K primeras del maestro (los candidatos) y sigue igual. Cada una sale con la probabilidad que ha aprendido el alumno B, que con más actualizaciones se acerca a la del maestro dentro de los candidatos. El sorteo no es repetible |
+| ↶ Una palabra atrás | Botón | Quita la última palabra; el maestro y los alumnos vuelven a como estaban, sin nueva ejecución |
+| Reiniciar la frase | Botón | Quita todas las palabras añadidas |
+
+Los dos botones de añadir necesitan al menos una actualización: antes todos los candidatos son iguales. Se añade un token cada vez, así que una palabra larga puede necesitar varios pasos. Las palabras naranjas las añadió A y las azules B; la descripción emergente da la probabilidad del alumno, las actualizaciones y el puesto según el maestro. Con texto tal cual, las palabras entran también en el cuadro de prompt (compartido con Inicio); con la plantilla de chat van a la respuesta y la pregunta no cambia. Tras un punto, «!», «?» o un salto de línea la página avisa de que la frase ha terminado, y se puede seguir; la marca de fin del modelo termina el texto y no se añade. En el límite de contexto del modelo no se pueden añadir más palabras. Editar el prompt termina la frase. Cada palabra usa vectores nuevos: los alumnos no recuerdan la frase. El CSV lleva una fila por palabra añadida.
+
+Resultados:
+
+| Parte | Contenido |
+| --- | --- |
+| Nota (siempre visible) | «Los alumnos copian la distribución del maestro solo para esta entrada. Esto no muestra cómo les iría con otras frases (generalización).» |
+| Entrenamiento | El número de actualizaciones, los botones, KL(maestro ‖ A) y KL(maestro ‖ B) ahora, y qué alumno está más cerca del maestro |
+| Maestro y alumnos | Una fila por candidato (el más probable primero; el primero lleva «n.º 1 del maestro»): el token, la probabilidad del maestro sobre todo el vocabulario en letra pequeña, y tres barras: maestro, alumno A y alumno B, cada una dentro de los candidatos (suman 100%). Bajo las barras: la parte de la probabilidad del maestro que tienen los candidatos y la parte fuera, que los alumnos nunca ven. Con T ≠ 1, una línea da el objetivo de B a T |
+| KL(maestro ‖ alumno) a temperatura 1 | Gráfico de líneas de los dos alumnos a lo largo de las actualizaciones (naranja A, azul B); la medida común |
+| Pérdida de entrenamiento de cada alumno | Gráfico de líneas de la pérdida de cada alumno: A entropía cruzada con el n.º 1, B T² × KL a T |
+
+Con los valores del ejemplo S53 (dog, cat, fox, car, wolf; logit inicial 0, T 1, tasa 1) A está más cerca del maestro tras la primera actualización (KL 0,1886 frente a 0,2755) y B desde la tercera (0,1879 frente a 0,1074); tras 100 actualizaciones A pone el 99,19% en el primer token y B coincide con el maestro. Como los logits de B son libres, B acaba igual que el maestro con cualquier T; T solo cambia el camino. El CSV (ver 9-20) contiene los ajustes, los candidatos con los logits y probabilidades del maestro y de los alumnos, y la pérdida y la KL de los dos alumnos tras cada actualización.
+
+---
+
+### 9-29. Pestaña «¿Y si…? (fórmulas)»
+
+Cambia fórmulas del modelo, como en el Depurador (3-13), y compara el modelo con el modelo original con la misma instrucción y los mismos ajustes: los dos textos libres, las distribuciones del siguiente token sobre el mismo texto y el interior del modelo. Se puede hacer un barrido de un número de una fórmula. La pestaña tiene su propia lista de ediciones; las ediciones del Depurador no cambian las demás pestañas de Experimento. Todo se calcula en la CPU.
+
+| Control (texto en la interfaz) | Tipo | Por defecto | Efecto |
+| --- | --- | --- | --- |
+| ▶ Comparar | Botón | — | Genera con el modelo original y con las ediciones activadas (misma instrucción, ajustes y semilla) y luego hace que ambos modelos lean el mismo texto en una pasada cada uno. No se puede pulsar sin una edición activada ni mientras una fórmula activada usa c |
+| Temperatura 0 / Máx. de tokens de salida | Interruptor / Campo | como las demás pestañas | Compartidos con las demás pestañas de comparación (9-2) |
+| Abrir en el Depurador | Botón | — | Recorre la instrucción con las ediciones activadas de esta pestaña, que pasan a ser la lista de fórmulas modificadas del Depurador |
+| Fórmulas editadas | Lista | vacía | Hasta 6 activadas (una edición de todos los bloques cuenta como una), con SÍ/NO y ✕. La misma operación en lugares que se solapan se rechaza con el motivo, como en el Depurador |
+| Operación / Dónde | Listas | Puntuaciones de atención / Todos los bloques | La operación que se cambia y el bloque donde se aplica (todos o uno; las operaciones fuera de los bloques no tienen elección) |
+| Variantes / fórmula / ＋ Añadir | Botones / Campo / Botón | la fórmula original | Las mismas variantes y el mismo lenguaje de expresiones que el Depurador. El nombre **c** se puede usar para un barrido. Como en el Depurador, el texto al pasar el ratón y una línea bajo la casilla explican por qué la fórmula de algunas variantes no coincide con el texto del botón (3-13) |
+| Copiar la lista del Depurador (n) | Botón | — | Sustituye la lista de esta pestaña por la del Depurador |
+| Ideas para empezar | Botones | — | Se muestran con la lista vacía: puntuaciones de atención ÷ c (todos los bloques), Softmax a temperatura 2 (todos los bloques), suma residual (MLP) × 0.5 (bloque 0) |
+| Texto que leen ambos | Botones de opción | El texto del modelo original | Qué texto libre leen ambos modelos en la comparación sobre la misma secuencia (`reference_sequence` original / edited) |
+| Dentro del modelo | Botones de opción | Flujo residual + atención | Flujo residual + atención: las dos sumas residuales de cada bloque y las puntuaciones y pesos de atención por cabeza. Todas las operaciones: todas salvo logits, probabilidades y muestreo |
+| Valores de c | Campo | 1, 2, 4, 8, 16, 32, 64 | De 1 a 20 números separados por comas o espacios |
+| Generar también el texto con cada valor | Casilla | desactivada | Desactivada: cada valor compara solo el siguiente token tras la instrucción. Activada: cada valor también genera el texto y anota su primera diferencia |
+| ▶ Barrido (n valores) | Botón | — | Necesita exactamente una fórmula activada que use c. Los valores se ejecutan en orden; Cancelar conserva los valores ya hechos |
+
+Resultados:
+
+| Parte | Contenido |
+| --- | --- |
+| Texto generado | Los dos textos libres; se marca el primer token donde difieren |
+| Mismo texto, siguiente token | KL(original ‖ editado) media, KL máxima, entropía media de cada uno y posiciones donde cambió el primer token. Una fila por token del texto leído: el token, su probabilidad y puesto con cada modelo, la entropía de cada distribución, KL y el primer token de cada uno. Probabilidades a temperatura 1, sin penalización por repetición. KL sobre todo el vocabulario en nats; las probabilidades editadas menores que 1e-12 cuentan como 1e-12 |
+| Probabilidad de cada token / posición | Las mismas barras y la tabla de los 5 primeros que en «Desactivar o escalar partes» (9-4) |
+| Dentro del modelo | Un mapa de bloques × operaciones: la media de ‖editado − original‖ / ‖original‖ sobre posiciones (y cabezas). Pulsa una celda para ver una fila por posición: similitud coseno, norma L2 de cada lado y de la diferencia, mayor diferencia absoluta, media y desviación típica (de la población) de cada lado. Se omiten las celdas de atención enmascaradas; un vector todo ceros no tiene coseno |
+| Barrido | Un gráfico de líneas sobre los valores de c (rojo: KL del siguiente token; azul: la probabilidad que da el modelo editado al primer token del modelo original) y una tabla: la fórmula, KL, ambas entropías, la probabilidad del primer token original con ambos, el primer token editado y, con generación de texto, la primera diferencia. Un valor cuya fórmula da NaN o ∞ indica dónde se detuvo |
+| Exportación para análisis | **JSON**: todo para programas y la fuente para restaurar una ejecución: `schema_version` 1, versión y commit de la app (`app_commit`), modelo, tokens de la instrucción, ajustes de generación (`top_k_zero_means_off`), `score_temperature` 1, dirección, unidad y mínimo de la KL, las ediciones (operación, alcance, `block_ids_0based`, fórmula original y editada, variables), `reference_sequence`, ambos textos con `first_diff_generated_index_0based` y todas las tablas. **CSV · next_token / inside / generation / sweep**: una tabla cada uno. Claves en inglés, números sin redondear (el texto más corto que devuelve el mismo número), índices desde 0 salvo que la clave diga `1based`, tokens como `token_id`, `token_raw` (decodificado solo, con el espacio inicial), `token_display` y `token_bytes_hex`. Un número no finito es una celda vacía y el `status` de la fila dice por qué. UTF-8 sin BOM, saltos de línea LF. El botón **Guardar CSV** de la página guarda el informe habitual para hojas de cálculo (9-20) |
+
+Si la fórmula editada da NaN o ∞, la ejecución editada se detiene y el mensaje dice en qué bloque y operación; el texto original se sigue mostrando. El resultado se marca como desfasado cuando cambian la instrucción, los ajustes, las ediciones activadas o las opciones de comparación. Las ediciones solo cambian el cálculo de esta ejecución, no los pesos: no es un modelo reentrenado con la nueva fórmula.
+
+---
+
 ## 10. Registros (Logs)
 
 ### 10-1. Propósito e intención
@@ -3923,9 +4132,9 @@ model.safetensors     leído desde archivo local (public/models) · 548.1 MB · 
     ruta   C:\myprojects\llm-visual-step-debugger\public\models\gpt2\model.safetensors   [Copiar]
     URL    http://localhost:5173/models/gpt2/model.safetensors                          [Copiar]
  2  Caché del navegador · no está en caché
-    clave  https://huggingface.co/openai-community/gpt2/resolve/main/model.safetensors  [Copiar]
+    clave  https://huggingface.co/openai-community/gpt2/resolve/607a30d783dfa663caf39e06633721c8d4cfcd7e/model.safetensors  [Copiar]
  3  Hugging Face · solo se descarga si faltan 1 y 2
-    URL    https://huggingface.co/openai-community/gpt2/resolve/main/model.safetensors  [Copiar]
+    URL    https://huggingface.co/openai-community/gpt2/resolve/607a30d783dfa663caf39e06633721c8d4cfcd7e/model.safetensors  [Copiar]
 ```
 
 | Elemento | Texto (español) | Inglés | Contenido |
@@ -3944,6 +4153,16 @@ model.safetensors     leído desde archivo local (public/models) · 548.1 MB · 
 
 Cuando se usa un archivo elegido con «Cargar .safetensors local…» en Inicio, se añade una fila con el encabezado «Archivo elegido en Inicio» (File chosen on Home), que muestra el nombre del archivo en «nombre» (name), y «Los navegadores solo dan a la página el nombre del archivo elegido, nunca su carpeta.».
 
+#### Comprobación de seguridad de cada archivo
+
+Arriba de cada modelo, «versión» (version) muestra la versión fija (commit) de Hugging Face que usa la app. Debajo del nombre de un archivo leído aparece esto:
+
+| Elemento | Texto (español) | Inglés | Contenido |
+| --- | --- | --- | --- |
+| Marca | ✓ Verificado / ! No registrado | ✓ Verified / ! Unregistered | El resultado, con el motivo al lado |
+| SHA-256 | SHA-256 | SHA-256 | La huella calculada a partir del archivo, con un botón Copiar |
+| Estructura y números | sin datos de más ni de menos · números no comprobados de nuevo (archivo publicado) | no extra or missing data · numbers not checked again (published file) | Solo para `model.safetensors`. En un archivo no registrado, la segunda parte es «sin NaN ni infinitos» (no NaN or infinity) |
+
 ---
 
 ### 11-7. Dispositivo de cálculo
@@ -3957,7 +4176,7 @@ El panel entre Idioma y De dónde vienen los archivos del modelo. Elige dónde s
 | GPU (WebGPU) | Igual | Botón de opción | — | «Usa la tarjeta gráfica (NVIDIA, AMD, Intel o Apple) a través del navegador. Mucho más rápido con prompts largos y con «Generar todo».» Al elegirlo busca una GPU enseguida |
 | Estado de la GPU | — | Solo visualización | — | Solo con la GPU elegida: «Buscando una GPU…», «GPU encontrada: <nombre>» o, en amarillo, «GPU no disponible (<motivo>). Se usa la CPU.» |
 | Último error de GPU | — | Solo visualización | — | Solo después de que falle una ejecución en la GPU: «La última ejecución en la GPU falló y continuó en la CPU: <mensaje>» (amarillo) |
-| Alcance | — | Solo visualización | — | «GPT-2 small y SmolLM2 se ejecutan en la GPU. Las comparaciones de la página Experimento siguen usando la CPU.» y «El cambio se aplica a la próxima ejecución iniciada desde Inicio.» |
+| Alcance | — | Solo visualización | — | «GPT-2 small y SmolLM2 se ejecutan en la GPU. En la página Experimento también la usan «Desactivar o escalar partes» y «Sumar una dirección (steering)»; los demás estudios usan la CPU.» y «El cambio se aplica a la próxima ejecución iniciada desde Inicio.» |
 | Atención | — | Solo visualización (recuadro amarillo) | — | Que la GPU funcione depende del modelo de tarjeta gráfica, de su controlador y del navegador (se recomienda Chrome o Edge); solo se ha probado con tres tarjetas (AMD Radeon 680M, NVIDIA GeForce GTX 1050 Ti y AMD Radeon 8060S), así que con otras puede haber errores; si falla, va lenta o da valores incorrectos, hay que volver a la CPU; qué significan las diferencias de la comparación |
 | Comparar CPU y GPU | Compare CPU and GPU | Botón | — | Hace una pasada (temperatura 0) sobre una frase fija en inglés en los dos dispositivos. Usa el modelo cargado. No se puede pulsar hasta cargar un modelo («Carga un modelo en Inicio para comparar.») |
 
@@ -4333,6 +4552,19 @@ Los textos fijos de la interfaz (botones, encabezados, casillas, notas breves, e
 | descarga | download |
 | Reintentar | Retry |
 | Cargar .safetensors local… | Load local .safetensors… |
+| Verificado | Verified |
+| No registrado | Unregistered |
+| Bloqueado | Blocked |
+| Usarlo de todos modos | Use it anyway |
+| Cancelar | Cancel |
+| No se usó el archivo no registrado, así que no hay ningún modelo cargado. | The unregistered file was not used, so nothing is loaded. |
+| Carga detenida: el archivo no pasó las comprobaciones de seguridad | Loading stopped: the file did not pass the safety checks |
+| Esperado | Expected |
+| Encontrado | Found |
+| Borrar y cargar de nuevo | Delete and load again |
+| Úsalo solo si confías en el sitio de donde lo obtuviste. | Use it only if you trust the place you got it from. |
+| Estructura | Structure |
+| Números | Numbers |
 | Borrar la caché del navegador | Clear browser cache |
 | Máx. de tokens de salida | Max output tokens |
 | Temperatura | Temperature |
@@ -4720,6 +4952,11 @@ Los textos fijos de la interfaz (botones, encabezados, casillas, notas breves, e
 | Almacenamiento del navegador usado por este sitio: | Browser storage used by this site: |
 | Borrar toda la caché del navegador | Clear whole browser cache |
 | Volver a comprobar | Re-check |
+| versión | version |
+| Misma huella que el archivo publicado | Same fingerprint as the published file |
+| sin datos de más ni de menos | no extra or missing data |
+| sin NaN ni infinitos | no NaN or infinity |
+| números no comprobados de nuevo (archivo publicado) | numbers not checked again (published file) |
 | en uso | in use |
 | Quitar de la caché del navegador | Remove from browser cache |
 | usado | used |

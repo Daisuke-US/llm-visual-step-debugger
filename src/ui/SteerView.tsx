@@ -1,13 +1,14 @@
 // Steering tab of the Experiment page: build a direction from two prompts (A − B), add it at one block with several
 // strengths, and show the texts one above the other.
 import { useMemo, useSyncExternalStore } from 'react'
+import { Info } from './Info'
 import { decode, encode, isSpecial, showToken } from '../engine/tokenizer'
 import type { ModelDef } from '../engine/models'
 import { scaleText } from '../engine/ablation'
 import { steerPlane, sweepScales } from '../engine/steering'
 import { steerLabel, type ExperimentStore } from './experiment'
 import { useT } from './i18n'
-import { PromptBox, ResultPane, RunProgress, ScoreView, type OpenDebugger, type PromptState } from './ExperimentView'
+import { DeviceTag, PromptBox, ResultPane, RunProgress, ScoreView, type OpenDebugger, type PromptState } from './ExperimentView'
 
 /** Examples (labels and notes are in the dictionaries, steer.presets, same order). Chosen on GPT-2 small. */
 const PRESETS: { a: string; b: string; layer: number; max: number; prompt: string }[] = [
@@ -62,7 +63,7 @@ export function SteerTab({ store, model, p, onOpenDebugger }: { store: Experimen
           return <span title={why ?? ts.openTitle}><button className="bt dbgbtn" id="steerDbg" disabled={!!why} onClick={openDebugger}>{te.openDebugger}</button></span>
         })()}
         <span className="status">
-          {running ? <>{t.engine(store.phase)}{store.total > 1 ? te.tokenOf(store.done + 1, store.total) : ''}…</> : r ? `${(r.ms / 1000).toFixed(1)} s` : ''}
+          {running ? <>{t.engine(store.phase)}{store.total > 1 ? te.tokenOf(store.done + 1, store.total) : ''}…</> : r ? <>{(r.ms / 1000).toFixed(1)} s<DeviceTag device={r.device} /></> : ''}
         </span>
         <RunProgress store={store} />
       </div>
@@ -132,7 +133,7 @@ function VectorCard({ store }: { store: ExperimentStore }) {
   const max = Math.max(v.norm, v.residNorm) || 1
   return (
     <div className="veccard">
-      <div className="vbar"><span>{ts.vecLen}</span><i style={{ width: `${(v.norm / max) * 100}%`, background: 'var(--Y)' }} /><b className="mn">{v.norm.toFixed(1)}</b></div>
+      <div className="vbar"><span>{ts.vecLen}<Info k="l2" /></span><i style={{ width: `${(v.norm / max) * 100}%`, background: 'var(--Y)' }} /><b className="mn">{v.norm.toFixed(1)}</b></div>
       <div className="vbar"><span>{ts.residLen}</span><i style={{ width: `${(v.residNorm / max) * 100}%`, background: '#5a6578' }} /><b className="mn">{v.residNorm.toFixed(1)}</b></div>
       <div className="vtoks"><span className="muted">{ts.raises}</span>{v.up.map(x => <span key={x.id} className="up" title={x.v.toFixed(2)}>{showToken(x.id)}</span>)}</div>
       <div className="vtoks"><span className="muted">{ts.lowers}</span>{v.down.map(x => <span key={x.id} className="dn" title={x.v.toFixed(2)}>{showToken(x.id)}</span>)}</div>
@@ -194,7 +195,8 @@ function VectorPlane({ store }: { store: ExperimentStore }) {
 }
 
 function SteerResults({ store, stale }: { store: ExperimentStore; stale: boolean }) {
-  const ts = useT().steer
+  const t = useT()
+  const ts = t.steer
   const r = store.steer!
   const sel = store.steerSel
   const picked = r.runs[sel]
@@ -218,7 +220,9 @@ function SteerResults({ store, stale }: { store: ExperimentStore; stale: boolean
       {picked && picked.scale !== 0
         ? scores
           ? <ScoreView scores={scores} title={<>{ts.cmpTitle((picked.scale > 0 ? '+' : '') + num(picked.scale))} <span className="muted">· {ts.cmpHint}</span></>}
-            legBase={ts.legBase} legOther={ts.legSteer} note={ts.cmpNote} colBase={ts.colBase} colOther={ts.colSteer} />
+            legBase={ts.legBase} legOther={ts.legSteer} note={ts.cmpNote} colBase={ts.colBase} colOther={ts.colSteer}
+            modelId={store.modelId} prompt={r.prompt} tab="steer"
+            label={`${steerLabel(store.steerText.a, r.vec.bPadded ? '' : store.steerText.b)} · ${t.dbg.block} ${r.vec.layer} · ${(picked.scale > 0 ? '+' : '') + num(picked.scale)}`} />
           : <div className="pn"><p className="h">{ts.cmpTitle((picked.scale > 0 ? '+' : '') + num(picked.scale))}</p><div className="muted">…</div></div>
         : <div className="pn"><div className="muted small">{ts.cmpPick}</div></div>}
     </>

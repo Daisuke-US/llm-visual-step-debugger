@@ -1,5 +1,6 @@
 // Edited formulas (Debugger): the expression parser, every editable op of both architectures, and the session's
 // lockstep run of the original model. Small random-weight models. Run: npm run test:formula
+import { en } from '../src/ui/i18n/en'
 import { Weights, type Tensor } from '../src/engine/weights'
 import { mulberry32, type Step, type LanguageModel, type OpKind } from '../src/engine/model'
 import { createModel, Session } from '../src/engine/session'
@@ -19,6 +20,25 @@ const maxDiff = (a: ArrayLike<number>, b: ArrayLike<number>) => {
   }
   return m
 }
+
+// the reasons shown for variants whose formula looks different from the label
+function reasons() {
+  const ids = new Set((['gpt2', 'llama'] as const).flatMap(a => (['scores', 'softmax'] as OpKind[]).flatMap(k => editSpec(k, a, { ropeTheta: 10000 })!.presets.map(p => p.id))))
+  check('every variant reason belongs to a variant of Attention scores or Softmax', Object.keys(en.fx.presetWhy).every(id => ids.has(id)))
+  const value = (kind: OpKind, id: string, vars: string[], at: number[], fill?: Record<string, number>) => {
+    const p = editSpec(kind, 'gpt2', { ropeTheta: 10000 })!.presets.find(x => x.id === id)!
+    const r = parseFormula(fillPreset(p, fill), vars)
+    return r.ok ? r.fn(Float64Array.from(at)) : NaN
+  }
+  const raw = 5, d = 64, s = raw / Math.sqrt(d) // Q·K and the score the formula receives
+  const near = (a: number, b: number) => Math.abs(a - b) < 1e-9
+  check('temperature 0.5 divides the score by 0.5', near(value('softmax', 'temp05', ['s'], [s]), s / 0.5))
+  check('largest only = temperature 0.01', near(value('softmax', 'hard', ['s'], [s]), s / 0.01))
+  check('no ÷√d gives Q·K', near(value('scores', 'noScale', ['s', 'd'], [s, d]), raw))
+  check('÷ d gives Q·K / d', near(value('scores', 'divDk', ['s', 'd'], [s, d]), raw / d))
+  check('÷ c gives Q·K / c', near(value('scores', 'divC', ['s', 'd'], [s, d], { c: 10 }), raw / 10))
+}
+reasons()
 
 let seed = 7
 const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647 - 0.5) * 0.4
@@ -304,9 +324,121 @@ console.log('list of edits')
   check('not applied after changing a formula', !entriesApplied([{ ...list[0], expr: 's / 3' }, list[1]], edits))
 }
 
+/** Step `s` to the end, keeping every step and its original-model twin. */
+function collect(s: Session, out: { steps: Step[]; twins: (Step | undefined)[] } = { steps: [], twins: [] }) {
+  while (!s.finished) {
+    s.stepInto()
+    if (s.current && out.steps[out.steps.length - 1] !== s.current) { out.steps.push(s.current); out.twins.push(s.shadowAt(s.cursor)) }
+  }
+  return out
+}
+const sameSteps = (a: Step[], b: Step[]) => a.length === b.length && a.every((x, i) => x.kind === b[i].kind && x.layer === b[i].layer && x.tokenIndex === b[i].tokenIndex && maxDiff(x.data, b[i].data) === 0)
+
+/** Formulas changed mid-run (applyEdits): from the next computed op, without starting again. */
+async function midRun(name: string, w: Weights) {
+  console.log(`\n== ${name}: mid-run apply`)
+  const arch = w.config.arch
+  const kind: OpKind = arch === 'gpt2' ? 'gelu' : 'swiglu'
+  const e = makeEdit(kind, 'all', arch === 'gpt2' ? 'max(u, 0)' : 'u', arch, w.config)
+  if (!e.ok) { check('edit compiles', false); return }
+  const st = { temperature: 1, topK: 0, topP: 1, maxNewTokens: 3, seed: 9 }
+  // reference: the same edit from the start
+  const ref = new Session(w, prompt, st, undefined, null, { edits: [e.edit] })
+  const r = collect(ref)
+  const plain = collect(new Session(w, prompt, st))
+  // applied right after the embedding of token 1 (no edited op computed yet): the same run as from the start
+  {
+    const s = new Session(w, prompt, st)
+    s.stepInto()
+    const out = { steps: [s.current!], twins: [undefined] as (Step | undefined)[] }
+    check('before: canApplyNow while paused mid-pass', s.canApplyNow)
+    await s.applyEdits([e.edit])
+    check('after the first op: compared with the original model', s.compared)
+    check('after the first op: change recorded at token 1 op 2', s.editChanges.length === 1 && s.editChanges[0].tokenIndex === 0 && s.editChanges[0].index === 1, JSON.stringify(s.editChanges))
+    check('after the first op: the original model is caught up (twin of op 1)', !!s.shadowAt(0) && maxDiff(s.shadowAt(0)!.data, s.current!.data) === 0)
+    collect(s, out)
+    check('after the first op: same steps as editing from the start', sameSteps(out.steps, r.steps), `${out.steps.length} vs ${r.steps.length}`)
+    check('after the first op: same tokens as editing from the start', s.generated.map(g => g.id).join() === ref.generated.map(g => g.id).join())
+    check('after the first op: twins equal the from-start run\'s twins', out.twins.slice(1).every((x, i) => !!x && !!r.twins[i + 1] && maxDiff(x.data, r.twins[i + 1]!.data) === 0))
+    check('edited steps carry their formula', out.steps.filter(x => x.edited).every(x => x.editExpr === e.edit.expr) && out.steps.some(x => x.edited))
+  }
+  // applied between token 1 and token 2: token 1 is the unedited model's, the rest uses the edit
+  {
+    const s = new Session(w, prompt, st)
+    const out = { steps: [] as Step[], twins: [] as (Step | undefined)[] }
+    while (s.generated.length < 1) { s.stepInto(); out.steps.push(s.current!); out.twins.push(undefined) }
+    await s.applyEdits([e.edit])
+    check('between tokens: change starts at token 2 op 1', s.editChanges[0]?.tokenIndex === 1 && s.editChanges[0]?.index === 0, JSON.stringify(s.editChanges))
+    collect(s, out)
+    const n1 = out.steps.findIndex(x => x.tokenIndex === 1)
+    check('between tokens: token 1 equals the unedited run', sameSteps(out.steps.slice(0, n1), plain.steps.slice(0, n1)) && s.generated[0].id === plain.steps.find(x => x.kind === 'sample')!.sample!.chosen)
+    check('between tokens: no step of token 1 is edited, later ones are', !out.steps.slice(0, n1).some(x => x.edited) && out.steps.slice(n1).some(x => x.edited))
+    // the twin of every later step is the unedited model on the same tokens
+    const m = createModel(w)
+    const rng = mulberry32(st.seed)
+    let ok = true
+    const toks = s.generated.map(g => g.id)
+    for (let ti = 0, k = 0; ti < toks.length; ti++) {
+      const g = m.forward(ti === 0 ? prompt : [toks[ti - 1]], ti, st, rng)
+      for (let x = g.next(); !x.done; x = g.next(), k++) if (ti >= 1 && (!out.twins[k] || maxDiff(out.twins[k]!.data, x.value.data) !== 0)) ok = false
+    }
+    check('between tokens: twins equal the unedited model on the same tokens', ok)
+    for (let i = 0; i < 200 && !s.originalText?.done; i++) await new Promise(res => setTimeout(res, 5))
+    check('between tokens: the original text is computed too', !!s.originalText?.done && s.originalText.ids.length === 3)
+  }
+  // a block list and a head scope applied mid-run: only the listed block is edited, only the listed head changes
+  {
+    const list = makeEdit(kind, [1], e.edit.expr, arch, w.config), head = makeEdit('scores', [1], 's / 2', arch, w.config, [0])
+    if (list.ok && head.ok) {
+      const s = new Session(w, prompt, st)
+      while (s.generated.length < 1) s.stepInto()
+      await s.applyEdits([list.edit, head.edit])
+      const out = collect(s)
+      const ed = out.steps.filter(x => x.edited)
+      check('block list mid-run: only block 1 is edited', ed.some(x => x.kind === kind) && ed.some(x => x.kind === 'scores') && ed.every(x => x.layer === 1))
+      // before block 1's scores nothing differs in that pass except through the cache, so compare the first edited one
+      const k = out.steps.findIndex(x => x.edited && x.kind === 'scores')
+      const a = out.steps[k], b = out.twins[k]!, [H, , C] = a.shape, R = a.data.length / H / C
+      const headDiff = (h: number) => { let m = 0; for (let j = 0; j < R * C; j++) { const d = Math.abs(a.data[h * R * C + j] - b.data[h * R * C + j]); if (Number.isFinite(d)) m = Math.max(m, d) } return m }
+      check('head scope mid-run: head 0 changes, head 1 does not', headDiff(0) > 0 && headDiff(1) === 0, `${headDiff(0)} ${headDiff(1)}`)
+    } else check('list and head edits compile', false)
+  }
+  // switching the edit off mid-run: later ops use the original formula again, the comparison stays
+  {
+    const s = new Session(w, prompt, st, undefined, null, { edits: [e.edit] })
+    const out = { steps: [] as Step[], twins: [] as (Step | undefined)[] }
+    while (s.generated.length < 1) { s.stepInto(); out.steps.push(s.current!) }
+    await s.applyEdits([])
+    collect(s, out)
+    check('switched off mid-run: no step after the change is edited', !out.steps.filter(x => x.tokenIndex >= 1).some(x => x.edited) && out.steps.some(x => x.edited))
+    check('switched off mid-run: still compared with the original model', s.compared && s.edits.length === 0)
+  }
+  // the current pass came from the GPU: the change waits for the next token
+  {
+    const s = new Session(w, prompt, st)
+    const out = { steps: [] as Step[], twins: [] as (Step | undefined)[] }
+    s.stepInto(); s.stepInto(); s.stepInto()
+    s.steps[0].gpu = { passMs: 0 }
+    ;(s as unknown as { usingGpu: boolean }).usingGpu = true
+    await s.applyEdits([e.edit])
+    check('GPU pass under way: change starts at the next token', s.editChanges[0]?.afterGpu === true && s.editChanges[0].tokenIndex === 1 && s.editChanges[0].index === 0, JSON.stringify(s.editChanges))
+    check('GPU pass under way: the run moves to the CPU', !s.usingGpu && s.cpuForEdit)
+    collect(s, out)
+    check('GPU pass under way: no op of token 1 is edited, later ones are', !out.steps.filter(x => x.tokenIndex === 0).some(x => x.edited) && out.steps.some(x => x.edited && x.tokenIndex === 1))
+  }
+  // finished runs cannot change their formulas
+  {
+    const s = new Session(w, prompt, st)
+    collect(s)
+    check('finished run: canApplyNow is false', !s.canApplyNow)
+  }
+}
+
 async function main() {
   suite('GPT-2 shape', gpt2())
   suite('Llama shape', llama())
+  await midRun('GPT-2 shape', gpt2())
+  await midRun('Llama shape', llama())
   // the unedited model's own text is computed in the background
   const w = gpt2()
   const e = makeEdit('logits', -1, 'z * 3', 'gpt2', w.config)

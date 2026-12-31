@@ -2,7 +2,7 @@
   "name": "llm-step-debugger",
   "private": true,
   "license": "SEE LICENSE IN LICENSE",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -10,13 +10,15 @@
     "preview": "vite preview",
     "start": "vite build && vite preview",
     "download-model": "node scripts/download-model.mjs",
-    "test": "tsx tests/keys.ts && tsx tests/penalty.ts && tsx tests/asciiClean.ts && tsx tests/lastaction.ts && tsx tests/i18n.ts && tsx tests/help.ts && tsx tests/autostep.ts && tsx tests/perf.ts && tsx tests/props.ts && tsx tests/ablation.ts && tsx tests/steering.ts && tsx tests/direction.ts && tsx tests/patching.ts && tsx tests/formula.ts && tsx tests/headko.ts && tsx tests/facts.ts && tsx tests/studies.ts && tsx tests/export.ts && tsx tests/answer.ts && tsx tests/kv3d.ts && tsx tests/filter3d.ts && tsx tests/filterEffect.ts && tsx tests/net3d.ts && tsx tests/neuronProbe.ts && tsx tests/tokenizer.ts && tsx tests/chat.ts && tsx tests/compare.ts && tsx tests/compare.ts reference-smollm2.json && tsx tests/sampling.ts && tsx tests/drawbar.ts",
+    "test": "tsx tests/safety.ts && tsx tests/keys.ts && tsx tests/penalty.ts && tsx tests/asciiClean.ts && tsx tests/lastaction.ts && tsx tests/i18n.ts && tsx tests/help.ts && tsx tests/autostep.ts && tsx tests/perf.ts && tsx tests/props.ts && tsx tests/ablation.ts && tsx tests/steering.ts && tsx tests/direction.ts && tsx tests/patching.ts && tsx tests/formula.ts && tsx tests/whatif.ts && tsx tests/headko.ts && tsx tests/facts.ts && tsx tests/studies.ts && tsx tests/export.ts && tsx tests/answer.ts && tsx tests/kv3d.ts && tsx tests/filter3d.ts && tsx tests/filterEffect.ts && tsx tests/net3d.ts && tsx tests/neuronProbe.ts && tsx tests/tokenizer.ts && tsx tests/chat.ts && tsx tests/compare.ts && tsx tests/compare.ts reference-smollm2.json && tsx tests/sampling.ts && tsx tests/drawbar.ts && tsx tests/distill.ts && tsx tests/changes.ts",
+    "test:safety": "tsx tests/safety.ts",
     "test:keys": "tsx tests/keys.ts",
     "test:ascii": "tsx tests/asciiClean.ts",
     "test:penalty": "tsx tests/penalty.ts",
     "test:i18n": "tsx tests/i18n.ts",
     "test:help": "tsx tests/help.ts",
     "test:formula": "tsx tests/formula.ts",
+    "test:whatif": "tsx tests/whatif.ts",
     "test:props": "tsx tests/props.ts",
     "test:tokenizer": "tsx tests/tokenizer.ts",
     "test:chat": "tsx tests/chat.ts",
@@ -36,7 +38,9 @@
     "test:autostep": "tsx tests/autostep.ts",
     "test:perf": "tsx tests/perf.ts",
     "test:sampling": "tsx tests/sampling.ts",
-    "test:drawbar": "tsx tests/drawbar.ts"
+    "test:drawbar": "tsx tests/drawbar.ts",
+    "test:distill": "tsx tests/distill.ts",
+    "test:changes": "tsx tests/changes.ts"
   },
   "dependencies": {
     "js-tiktoken": "1.0.21",

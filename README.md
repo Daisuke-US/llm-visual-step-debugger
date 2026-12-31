@@ -2,6 +2,8 @@
 
 # LLM Visual Step Debugger
 
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25567082.svg)](https://doi.org/10.5281/zenodo.25567082)
+
 **English** · [Español](README.es.md) · [简体中文](README.zh-CN.md) · [日本語](README.ja.md)
 
 See how a language model turns a prompt into text, one operation at a time.
@@ -29,15 +31,19 @@ generation stops when the model writes `<|im_end|>` at the end of its answer.
 
 **Official accounts** (only these are run by the maker): X [@LLMStepDebugger](https://x.com/LLMStepDebugger) · YouTube [@LLMStepDebugger](https://www.youtube.com/@LLMStepDebugger)
 
-![The app's split view: four pages of one GPT-2 run in one window, paused while the word after “is” is being computed. Top left: the Debugger at block 2, MLP up-projection. Top right: 3D Neural net, with the floors computed so far lit up. Bottom left: 2D Heatmap, which tokens every head reads. Bottom right: Analysis, Logit lens, the top guess for the next token after every block](docs/images/00-split-view.png)
+![The split view with 3D pages: GPT-2 has just picked “Latin” as the word after “The word computer comes from the”. Top left: 3D KV spiral, the query compared with every cached key. Top right: 3D Attention terrace, every head of block 3. Bottom left: 2D Arcs, where head 0 of block 11 looks. Bottom right: the Debugger at Sampling, with “Greek” and “Latin” almost tied at 44% each](docs/images/19-split-view-3d.png)
 
-<sub>The app's split view: four pages of one GPT-2 run in one window, paused while the word after “is” is being computed. Top left: the Debugger at block 2, MLP up-projection. Top right: 3D Neural net, with the floors computed so far lit up. Bottom left: 2D Heatmap, which tokens every head reads. Bottom right: Analysis, Logit lens, the top guess for the next token after every block</sub>
+<sub>The split view with 3D pages: GPT-2 has just picked “Latin” as the word after “The word computer comes from the”. Top left: 3D KV spiral, the query compared with every cached key. Top right: 3D Attention terrace, every head of block 3. Bottom left: 2D Arcs, where head 0 of block 11 looks. Bottom right: the Debugger at Sampling, with “Greek” and “Latin” almost tied at 44% each</sub>
 
 ![The Debugger: GPT-2 stopped at the Softmax of block 9, with the op tree, the attention probabilities, the watch panel and the next-token candidates](docs/images/01-debugger.png)
 
 <sub>The Debugger: GPT-2 stopped at the Softmax of block 9, with the op tree, the attention probabilities, the watch panel and the next-token candidates</sub>
 
 ## Screenshots
+
+![The app's split view: four pages of one GPT-2 run in one window, paused while the word after “is” is being computed. Top left: the Debugger at block 2, MLP up-projection. Top right: 3D Neural net, with the floors computed so far lit up. Bottom left: 2D Heatmap, which tokens every head reads. Bottom right: Analysis, Logit lens, the top guess for the next token after every block](docs/images/00-split-view.png)
+
+<sub>The app's split view: four pages of one GPT-2 run in one window, paused while the word after “is” is being computed. Top left: the Debugger at block 2, MLP up-projection. Top right: 3D Neural net, with the floors computed so far lit up. Bottom left: 2D Heatmap, which tokens every head reads. Bottom right: Analysis, Logit lens, the top guess for the next token after every block</sub>
 
 <table>
 <tr><td width="50%"><a href="docs/images/05-3d-attention-terrace.png"><img src="docs/images/05-3d-attention-terrace.png" alt="3D · Attention terrace: every head of a block at once; pillar height = how much each head reads each cached token"></a><br><sub>3D · Attention terrace: every head of a block at once; pillar height = how much each head reads each cached token</sub></td><td width="50%"><a href="docs/images/06-3d-kv-spiral.png"><img src="docs/images/06-3d-kv-spiral.png" alt="3D · KV spiral: one head's query compares itself with every cached key and mixes their values"></a><br><sub>3D · KV spiral: one head's query compares itself with every cached key and mixes their values</sub></td></tr>
@@ -78,7 +84,7 @@ Any OS works (Windows, macOS or Linux) as long as Node.js and Chrome or Edge run
 **Graphics card (GPU), optional**: the app can compute on the graphics card, but it does not need one. The default is the CPU, whose results are checked against PyTorch. GPU mode uses WebGPU in the browser (Chrome or Edge recommended), works in both ways of running the app, and runs both GPT-2 small and SmolLM2. Long prompts and `Generate all` get much faster, and stepping works the same.
 
 - **Turning it on**: open **Settings → Compute device** and pick **GPU (WebGPU)**. The app looks for a graphics card and shows its name (**GPU found: …**). The change applies to the next run started from Home, and while GPU is picked the top bar shows it on every page.
-- **When no GPU can be used**: the page says **GPU not available** and runs use the CPU. If a GPU run fails, the app goes on with the CPU and shows the error. The comparisons on the Experiment page and runs with an edited formula always use the CPU.
+- **When no GPU can be used**: the page says **GPU not available** and runs use the CPU. If a GPU run fails, the app goes on with the CPU and shows the error. On the Experiment page, **Switch off or scale parts** and **Add a direction (steering)** use the GPU too; the other studies and runs with an edited formula always use the CPU.
 - **Checking it**: **Compare CPU and GPU** on the same page runs the model once on each. Differences around 0.000001 are normal (the GPU adds numbers in another order); differences above 0.001 mean this GPU does not compute correctly, so switch back to the CPU.
 
 GPU mode has been tested only on the three graphics chips below. On every one, the tokens generated on the GPU were the same as on the CPU. Other cards (NVIDIA, AMD, Intel or Apple) should work if the browser supports WebGPU, but they have not been tested and may hit bugs: they may fail, be slow or give wrong values.
@@ -121,6 +127,8 @@ npm start                               # builds the app and opens http://localh
 the first time a model is picked and keeps them in the browser cache. You can also load a GPT-2 or SmolLM2
 `model.safetensors` file from the Home page (the architecture is detected from the weight names).
 
+Model files are checked before they are used: downloads come from a fixed version on Hugging Face, the SHA-256 of every file is compared with the published one each time it is read, and a `.safetensors` file with hidden or missing data or NaN values is refused. If you open a file of your own, the app says that its origin is unknown and asks before using it.
+
 Switching models discards the current run and releases the old weights; only one model is in memory at a time (about 0.5 GB).
 
 ### Updating to the latest version
@@ -146,9 +154,9 @@ Downloaded models in `public/models/` are kept, so there is no need to download 
 | 3D | Two 3D views of the KV cache, synced with the debugger step. **Attention terrace**: every head at once, one lane per head and one pillar per cached token, pillar height = attention weight, with the K and V tiles of the cache in front. **KV spiral**: one head step by step, the cache winds upward one step per token, the query compares itself with every key (tubes sized by weight) and the values mix into the head's output vector. Meters for the context window (used / maximum, amber from 80 %, red from 95 %), KV memory, time per token and key reads per token. Click a pillar or tile and **Show calculation** walks through how its weight came about with the run's own numbers: q·k, ÷ √d_k (the score), exp, the sum over the row, and the weight, each checked against the model's own value. **Filter**: the whole forward pass of one token as a dripper, one cloth per block (residual stream, token × dimension), the next token a drop falling into a cup of the answer so far, its route a yellow line through the spot of each finished block where the new token reacted most (the token it read most × the dimension the block changed most), with faint trails of the last 3 tokens; click the yellow cloth to see that block's ops, or open any one cloth alone and large (**④ One cloth**). Tower Block n and the Attention terrace's Block n are the same block: one click jumps between them. **Neural net**: the whole network as a tower, one floor per block with the newest token's attention heads, residual stream and every MLP neuron lighting up as you step; click a neuron to draw its strongest connections (weight × value); pin neurons to switch them off (set to 0 or to their mean) and see how the next-token probabilities change, or to compare their values on two prompts. Pin right in the tower: double-click a neuron, or use the 📌 button on its label, to pin it or remove its pin, and right-click for a menu. A Most active neurons card lists a block's top 5 neurons with Pin buttons and Pin the top 3, and lights them up in the tower (up to 20 pins) |
 | Weights | All parameter tensors (148 for GPT-2, 272 for SmolLM2): heatmap, zoom to single values, distribution, value table |
 | Analysis | Logit lens, all attention heads of a block, most active MLP neurons |
-| Experiment | Fourteen tabs in five groups (Switch parts off, Directions, Read the inside, Input, Output; on a phone, a group menu). **Switch off or scale parts**: multiply attention heads, a block's whole attention or its MLP by a factor (×0 = off, ×0.5, ×2, ×−1, …), then compare with the unmodified model: both texts, the probability of every token, the top candidates. **Add a direction (steering)**: add the difference of two prompts (for example Love − Hate) to the residual stream at one block and compare the texts at several strengths. **Find a direction**: build such a direction from two groups of sentences (for example positive and negative) and see at which block it separates them best. Both runs can be stepped through in the Debugger. **Swap in values (patching)**, **Knock out each head** (every head, attention layer and MLP switched off in turn and ranked, with a 3D head tower), six studies with a 3D view: **Logit attribution**, **Induction heads**, **Input importance**, **Residual trajectory**, **Factual recall**, **Position**, **Attention sink**, and two tabs on the text that goes in and out: **Tokenization** and **Sampling** (see below). Every result can be saved as CSV for Excel |
+| Experiment | Sixteen tabs in seven groups (Switch parts off, Change formulas, Directions, Read the inside, Input, Output, Train a student; on a phone, a group menu). **Switch off or scale parts**: multiply attention heads, a block's whole attention or its MLP by a factor (×0 = off, ×0.5, ×2, ×−1, …), then compare with the unmodified model: both texts, the probability of every token, the top candidates. **Add a direction (steering)**: add the difference of two prompts (for example Love − Hate) to the residual stream at one block and compare the texts at several strengths. **Find a direction**: build such a direction from two groups of sentences (for example positive and negative) and see at which block it separates them best. Both runs can be stepped through in the Debugger. **Swap in values (patching)**, **Knock out each head** (every head, attention layer and MLP switched off in turn and ranked, with a 3D head tower), six studies with a 3D view: **Logit attribution**, **Induction heads**, **Input importance**, **Residual trajectory**, **Factual recall**, **Position**, **Attention sink**, and two tabs on the text that goes in and out: **Tokenization** and **Sampling**, and **Distillation**, where two tiny students learn the model's next-token distribution (see below). **What if (formulas)**: change formulas of the model as in the Debugger and compare with the original model on the same text (KL, entropy, rank, first difference, the inside of the model), sweep one number of a formula, and export the result for analysis (JSON + CSV, English keys, unrounded). Every result can be saved as CSV for Excel |
 | Logs | The app's log: filter, copy, download, record level |
-| Settings | Screen language; where each model file was read from (local file, browser cache or Hugging Face) with its full path or URL; browser storage used, and buttons to remove a model from the browser cache or clear it |
+| Settings | Screen language; where each model file was read from (local file, browser cache or Hugging Face) with its full path or URL; the result of the safety check and the SHA-256 of each file; browser storage used, and buttons to remove a model from the browser cache or clear it |
 
 ## Generation settings
 
@@ -274,6 +282,13 @@ tables) and a 3D view of the same numbers; picking something in one picks it in 
 - **Sampling**: the same prompt generated many times (one seed per run) with up to three sampling settings: how
   often each first token is drawn compared with its probability, the different texts and distinct-2, a temperature
   slider, and a 3D tree of where the runs branch apart.
+- **Distillation** (knowledge distillation, level 1): the loaded model is the teacher, read once on a prompt; its K
+  most likely next tokens become the candidates. Student A learns only the teacher's top-1, student B the teacher's
+  whole distribution inside the candidates (distillation temperature T, separate from the generation temperature).
+  Update them 1, 10 or 100 times or automatically and watch the bars and the KL curves: A is closer at first, then
+  bets everything on one token, while B keeps the runners-up. Then add A's top word
+  or a word drawn by B's probabilities to the text and go on, word by word, to the end of the sentence.
+  The students copy one input at a time, not other sentences.
 
 Nothing in these tabs changes the model; the results are kept while the model stays loaded.
 
@@ -292,6 +307,17 @@ Nothing in these tabs changes the model; the results are kept while the model st
   head, and the answer's probability is compared. A table shows how long the first token's vector grows at each
   block compared with the other tokens. 2D only.
 
+### Tracking one token, and holding a result to compare
+
+- **Track one token**: in the comparisons of **Switch off or scale parts** and **Steering**, press ⌖ next to a token
+  in the top-5 table, or type one (`␣Tokyo` with its leading space, or `#11790` by id). A table then shows, at every
+  position, its probability and its rank over the whole vocabulary in both runs, even far outside the top 5
+  (“<0.01%” is not zero; the rank tells how far down it is). The **Analysis → Logit lens** has the same box: it shows
+  the token's probability and rank at every depth for the column picked, and its rank in every cell.
+- **Hold this result** keeps one comparison in memory (not saved). The next result then shows, for the position
+  picked, the same token's probability in the held result and now, and the change in points; a yellow mark on the bars
+  shows the held value. It says so when the input text differs, and it is released when another model is loaded.
+
 ### Saving results for Excel (CSV)
 
 At the right end of the tab row, **Save CSV** saves the last result of the tab shown, and **Copy table** copies it
@@ -301,7 +327,26 @@ as a table to paste into Excel or Google Sheets. The file has four blocks: **[1]
 per row: per token, per head, per block × position, …), ready for filters and pivot tables.
 **Save log** saves the experiment log: one row per finished run (date, model, experiment, prompt, change, both
 outputs, main result), to compare many runs in one sheet. Files are UTF-8 with a byte order mark, so Excel opens
-non-English text correctly; probabilities are written as 0 – 1.
+non-English text correctly; probabilities are written as 0 – 1, and the button next to **Copy table**,
+**Copy conditions**, copies the conditions of the result shown as text (`key: value` per line, English keys: version
+and commit, model, prompt format, compute device, experiment, settings and what was changed; untick
+**with input text** to leave the prompt out). On the Steering tab, the row also shows how much of the result the CSV
+holds (**Generated 5/5 · detailed 2/4**) with **Compute the rest**.
+
+## Definitions next to values, and recording mode
+
+A small **ⓘ** next to several values (answer restored, KL, logits, cosine, vector length, attention weight, value
+share, temperature) shows a one-line definition; a click opens the full definition in the help
+(screen specification 0-6). **Recording** in the top bar (or **Alt+R**) hides the machine meters, the version line
+and the small grey helper text for lessons and screen recordings; its ▾ menu can also turn off hover tooltips and show
+the main numbers larger. Results and settings do not change.
+
+## Run conditions: what differs from the defaults
+
+The top bar always says **Defaults** or **Changed (N)** for the loaded model. A click lists every condition that differs
+(default, value now, and whether it affects every run or only the Experiment page), and one button puts them all back.
+When the app starts with settings restored from the last visit, a short notice says so. The prompt, the experiment log,
+other models, display settings and the CPU / GPU choice are not counted and not reset.
 
 ## Context window gauge
 
@@ -331,7 +376,7 @@ run). **Apply** runs the same prompt again from the first token with the edit, i
 model runs next to it on the same tokens, so every op can be shown as Edited, Original or their Difference, the call stack
 marks how far the change spreads, and a banner shows both generated texts. **↺ Back to the original formula** undoes it. Some variants have sliders (position × α, ÷ c instead of ÷√d, α·x + β·F on the residual adds). It changes only this run’s calculation, not the weights: it is not a model retrained with the new formula. An edited run shows **✎ Modified** in the bottom status bar, is always computed on the CPU (also when GPU is picked), and the Experiment page keeps the original formulas. Up to six edits can be on at the same time (an edit of all blocks counts as one): the **Modified formulas** list above the Debugger shows each one (op, where, original → edited formula) with ON/OFF, ✎ (change the formula) and ✕ (delete). A switched-off edit keeps its formula, so it comes back without typing it again; changes are marked *not applied yet* until **▶ Apply and run from the start**, and **↺ Switch all off and run** goes back to the original formulas. A seventh edit, or a second edit of the same op in an overlapping place (for example all blocks and block 5), is refused with the reason.
 
-**Note:** an edit takes effect only when the run starts again from the first token: press **▶ Apply and run from the start** (or add edits with **＋ Apply only** and then run from the start). Editing a formula while you step does not change the tokens already computed or the rest of the current run. Making an edit take effect mid-run, from the next time stepping reaches that op, is planned for v1.1.
+**Two ways to apply:** **▶ Apply and run from the start** runs the same prompt again from the first token with the edits. **▶ Apply from here** keeps the run you are stepping through: every op computed from then on uses the new formulas (an op already passed in this token uses them from the next token). The steps already computed, and the keys and values cached for earlier tokens, keep the formulas they were computed with, so the result can differ from a run from the start; the list says from which token and op each change applies. On the GPU, the token being computed keeps the GPU's results and the change starts at the next token, on the CPU.
 
 ![Six edits on at the same time: the Modified formulas list shows 6 / 6 ON in two columns, with the edited and original generated texts below it](docs/images/18-debugger-formula-six.png)
 
@@ -373,7 +418,7 @@ On the Weights page, **Follow debugger** (on by default) shows the weight matrix
 
 ## How it works
 
-- `src/engine/models.ts` lists the models; `src/engine/weights.ts` reads their files (local file → browser cache → Hugging Face).
+- `src/engine/models.ts` lists the models; `src/engine/weights.ts` reads their files (local file → browser cache → Hugging Face). `src/engine/integrity.ts` checks them against `src/engine/modelManifest.json`.
 - `src/engine/tokenizer.ts` switches the tokenizer with the model: GPT-2's byte-level BPE (via `js-tiktoken`), or
   `src/engine/bpe.ts`, which reads SmolLM2's `tokenizer.json` (digits split one by one, then byte-level BPE).
 - `src/engine/model.ts` has the shared math and GPT-2's forward pass, `src/engine/llama.ts` SmolLM2's. Both are generators that yield after every op.
@@ -413,7 +458,7 @@ GitHub Actions runs this check with the real GPT-2 weights on every push that ch
 ## About this project
 
 This is a personal project, made to help understand the basics of how an LLM works inside.
-Because it is a personal project, I don't accept pull requests. Please report bugs or suggestions as Issues (replies may take a while). See [CONTRIBUTING.md](CONTRIBUTING.md). If you want to change it, you may fork and modify it for noncommercial purposes under the [PolyForm Noncommercial License 1.0.0](LICENSE).
+Because it is a personal project, I don't accept pull requests. Questions, ideas and stories about how you use it are welcome in [Discussions](https://github.com/Daisuke-US/llm-visual-step-debugger/discussions). Please report bugs and feature requests as Issues. Replies may take a while. See [CONTRIBUTING.md](CONTRIBUTING.md). If you want to change it, you may fork and modify it for noncommercial purposes under the [PolyForm Noncommercial License 1.0.0](LICENSE).
 
 This is an entirely personal project. It is not affiliated with, endorsed by, or made on behalf of any company or other organization, including the author's employer.
 
@@ -426,6 +471,7 @@ If you use this tool in a class, a course, a school, a university or a research 
 If you use this tool in teaching or research, or write about how it was built, please cite the paper
 [Building an LLM Visual Step Debugger without ML Expertise: A Case Report on Organizing and Running a Multi-Vendor Team of AI Agents](paper/building-an-llm-visual-step-debugger-with-claude-and-codex.md) (Version 1.0, 2026-12-23, [PDF](paper/building-an-llm-visual-step-debugger-with-claude-and-codex.pdf), DOI [10.5281/zenodo.25491369](https://doi.org/10.5281/zenodo.25491369)).
 The **Cite this repository** button on the right of the repository page gives the same reference in APA and BibTeX.
+To name the software itself as well, use its own DOI [10.5281/zenodo.25567082](https://doi.org/10.5281/zenodo.25567082) (all versions; Zenodo also gives each release its own DOI).
 
 ```bibtex
 @techreport{daisuke2026stepdebugger,

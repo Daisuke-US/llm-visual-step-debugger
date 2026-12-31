@@ -4,7 +4,7 @@ import type { DownloadPlan } from '../engine/weights'
 import { useT } from './i18n'
 
 /** true when the app runs from `npm start` or `npm run dev` on this PC; false on a hosted copy such as GitHub Pages */
-const isLocalDev = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname)
+export const isLocalDev = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname)
 
 export const REPO_URL = 'https://github.com/daisuke-us/llm-visual-step-debugger'
 

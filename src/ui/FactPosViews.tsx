@@ -1,6 +1,7 @@
 // Two tabs of the Experiment page: Factual recall (causal tracing, engine/facts.ts) and Position (engine/position.ts).
 // Like the other studies, each shows its result as numbers (maps, tables) and as a 3D view (three/factPosScenes.ts).
 import { useMemo, useRef, useSyncExternalStore } from 'react'
+import { Info } from './Info'
 import { decode, encode, showToken } from '../engine/tokenizer'
 import type { ModelDef } from '../engine/models'
 import { findSpan, restored, sameTrace, traceRuns, windowOf, TRACE_KINDS, type TraceKind, type TraceResult, type TraceSettings } from '../engine/facts'
@@ -316,7 +317,7 @@ function WordPosView({ store, r, isGpt2 }: { store: ExperimentStore; r: WordPosR
   const w = r.settings.word.map(showToken).join('')
   return (
     <div className="pn">
-      <p className="h">{tp.aResult(w, r.settings.positions[0])}<span>{tp.aResultHint}</span></p>
+      <p className="h">{tp.aResult(w, r.settings.positions[0])} <Info k="cosine" /><span>{tp.aResultHint}</span></p>
       <div className="scrollx">
         <div className="pmap posmap" style={{ gridTemplateColumns: `52px repeat(${L1}, minmax(${nums ? 30 : 14}px, 1fr)) minmax(70px, auto)` }}>
           <span />

@@ -18,12 +18,16 @@ import { sampleAll, type SampleColumn, type SamplingResult, type SamplingSetting
 import { runSplit, runVariants, type SplitMode, type SplitResult, type SplitSettings, type VariantsResult } from '../engine/tokenization'
 import { knockoutAll, rankParts, type KnockoutMode, type KnockoutResult, type KnockoutSettings, type KoPart } from '../engine/headKnockout'
 import { sinkStudy, type SinkResult, type SinkSettings } from '../engine/attnSink'
+import { cleanDistill, DISTILL_MAX_STEPS, readTeacher, sentenceIds, sentenceText, startDistill, stepDistill, wordOf, type DistillSettings, type DistillState, type Sentence, type Student, type Teacher } from '../engine/distill'
 import { encode } from '../engine/tokenizer'
 import type { GenSettings } from '../engine/session'
 import type { Weights } from '../engine/weights'
 import type { ModelId } from '../engine/models'
 import { log } from '../log'
+import { deviceStore, type DeviceChoice } from '../engine/gpu/device'
 import type { LogRow } from './expExport'
+import { whatIf, sweep, type InsideSet, type Reference, type SweepResult, type WhatIfResult, type WhatIfSettings, type SweepSettings } from '../engine/whatIf'
+import type { EditEntry } from '../engine/formulaOps'
 
 export interface ExpOptions {
   /** tokens to generate in a comparison */
@@ -101,10 +105,21 @@ export interface ExpOptions {
   posList: string
   posA: string
   posB: string
+  /** what if: the edited formulas (list entries), the text both models read, the ops measured inside, the sweep */
+  wiEntries: EditEntry[]
+  wiRef: Reference
+  wiInside: InsideSet
+  wiSweepValues: string
+  wiSweepGen: boolean
+  /** distillation: candidates K, distillation temperature, learning rate and starting logit */
+  distK: number
+  distT: number
+  distLr: number
+  distInit: number
 }
 
-export type ExpTab = 'off' | 'headko' | 'patch' | 'steer' | 'dir' | 'attr' | 'induct' | 'sink' | 'occl' | 'traj' | 'tokens' | 'sample' | 'fact' | 'pos'
-export const EXP_TABS: ExpTab[] = ['off', 'headko', 'patch', 'steer', 'dir', 'attr', 'induct', 'sink', 'occl', 'traj', 'tokens', 'sample', 'fact', 'pos']
+export type ExpTab = 'off' | 'headko' | 'patch' | 'steer' | 'dir' | 'attr' | 'induct' | 'sink' | 'occl' | 'traj' | 'tokens' | 'sample' | 'fact' | 'pos' | 'whatif' | 'distill'
+export const EXP_TABS: ExpTab[] = ['off', 'headko', 'patch', 'steer', 'dir', 'attr', 'induct', 'sink', 'occl', 'traj', 'tokens', 'sample', 'fact', 'pos', 'whatif', 'distill']
 
 /**
  * State of a tab's result, exposed as data-result-state on its result pane (for screen recording and automation):
@@ -112,17 +127,19 @@ export const EXP_TABS: ExpTab[] = ['off', 'headko', 'patch', 'steer', 'dir', 'at
  */
 export type ResultState = 'empty' | 'running' | 'fresh' | 'stale' | 'cancelled' | 'error'
 
-export type ExpGroup = 'stop' | 'direction' | 'read' | 'input' | 'output'
+export type ExpGroup = 'stop' | 'formula' | 'direction' | 'read' | 'input' | 'output' | 'train'
 /**
  * The tab bar's groups, in learning order. Tabs that are planned but not built yet are listed too (as plain ids) and
  * left out by expGroups(), so adding a tab only means adding it to ExpTab / EXP_TABS; a group with no tab is hidden.
  */
 const GROUPS: { id: ExpGroup; tabs: string[] }[] = [
   { id: 'stop', tabs: ['off', 'headko', 'patch'] },
+  { id: 'formula', tabs: ['whatif'] },
   { id: 'direction', tabs: ['steer', 'dir'] },
   { id: 'read', tabs: ['attr', 'fact', 'induct', 'sink', 'traj'] },
   { id: 'input', tabs: ['occl', 'pos', 'tokens'] },
   { id: 'output', tabs: ['sample'] },
+  { id: 'train', tabs: ['distill'] },
 ]
 export function expGroups(): { id: ExpGroup; tabs: ExpTab[] }[] {
   return GROUPS.map(g => ({ id: g.id, tabs: g.tabs.filter((t): t is ExpTab => (EXP_TABS as string[]).includes(t)) })).filter(g => g.tabs.length > 0)
@@ -160,11 +177,22 @@ const DEFAULT_OPTS: ExpOptions = {
   factSubject: '', factAnswer: '', factKind: 'mlp', factSamples: 3, factWindow: 3,
   posWord: ' cat', posFiller: ' The weather was nice, so we walked along the river and talked about many things before dinner.', posList: '2, 8, 16, 32, 64',
   posA: 'Mary gave John a book. The book now belongs to', posB: 'John gave Mary a book. The book now belongs to',
+  wiEntries: [], wiRef: 'original', wiInside: 'resid', wiSweepValues: '1, 2, 4, 8, 16, 32, 64', wiSweepGen: false,
   dirA: '', dirB: '', dirNameA: 'A', dirNameB: 'B', dirPool: 'last', dirTest: '',
   sampCols: SAMPLE_COLUMNS, sampRuns: 20, sampLen: 10,
   tokLines: '2 + 3 =\n2+3=\ntwo plus three is\n2 plus 3 equals', tokAnswer: '5',
   tokText: 'Paris is the capital of', tokMode: 'char', tokPart: 'Paris', tokSplitAnswer: 'France',
   koMode: 'zero', koAnswer: '', koOther: '', sinkAnswer: '',
+  distK: 5, distT: 1, distLr: 1, distInit: 0,
+}
+
+/** The options a model starts with (they depend on its size: a block that exists, fewer sampling runs for the slower SmolLM2). */
+export function defaultOpts(modelId: ModelId, nLayer: number): ExpOptions {
+  return {
+    ...DEFAULT_OPTS,
+    steerLayer: DEFAULT_OPTS.steerLayer < nLayer ? DEFAULT_OPTS.steerLayer : Math.floor(nLayer / 2),
+    sampRuns: modelId === 'gpt2' ? DEFAULT_OPTS.sampRuns : 10,
+  }
 }
 
 /** Sentences of a group: one per line, blank lines left out. */
@@ -248,6 +276,20 @@ export class ExperimentStore {
   /** attention sink: last result and the head picked */
   sink: SinkResult | null = null
   sinkSel: { layer: number; head: number } | null = null
+  /** what if: the last comparison and sweep (the sweep fills in one value at a time) */
+  wi: WhatIfResult | null = null
+  wiSweep: SweepResult | null = null
+  /** what if: the tab's last job was a sweep (not the comparison) */
+  private wiSweepLast = false
+  /** What if: the results shown are filled in by the last job, so a cancelled or failed one leaves partial results, not the previous ones. */
+  get wiLive() { return this.wiSweepLast && !!this.wiSweep }
+  /** distillation: the teacher's reading, both students, and whether they update on their own (one update per frame) */
+  distTeacher: Teacher | null = null
+  dist: DistillState | null = null
+  /** the sentence written with the students' words, and the change of the prompt's text that the tab still has to make */
+  distSent: Sentence | null = null
+  distText: { from: string; to: string } | null = null
+  distAuto = false
   /** the texts A and B of the last sweep */
   steerText = { a: '', b: '' }
   /** direction tab: the last result, the boundary shown, the sentence picked (A then B), and the new sentence's test */
@@ -276,7 +318,7 @@ export class ExperimentStore {
   total = 0
   error = ''
   /** unmodified run kept for reuse while the prompt and settings stay the same */
-  private base: { prompt: number[]; settings: GenSettings; out: RunOut } | null = null
+  private base: { prompt: number[]; settings: GenSettings; device: DeviceChoice; out: RunOut } | null = null
   private ctl: Control | null = null
   private listeners = new Set<() => void>()
   version = 0
@@ -284,18 +326,22 @@ export class ExperimentStore {
   constructor(readonly weights: Weights, readonly modelId: ModelId) {
     const { nLayer, nHead } = weights.config
     this.ablation = Ablation.parse(read('lsd.ablation.' + modelId), nLayer, nHead)
-    this.opts = { ...DEFAULT_OPTS, ...read<Partial<ExpOptions>>('lsd.experiment.' + modelId) }
-    if (!(this.opts.steerLayer >= 0 && this.opts.steerLayer < nLayer)) this.opts.steerLayer = Math.min(DEFAULT_OPTS.steerLayer, Math.floor(nLayer / 2))
+    const def = defaultOpts(modelId, nLayer)
+    this.opts = { ...def, ...read<Partial<ExpOptions>>('lsd.experiment.' + modelId) }
+    if (!(this.opts.steerLayer >= 0 && this.opts.steerLayer < nLayer)) this.opts.steerLayer = def.steerLayer
     this.opts.scale = cleanScale(this.opts.scale)
     if (!EXP_TABS.includes(this.opts.tab)) this.opts.tab = 'off'
     const cols = Array.isArray(this.opts.sampCols) ? this.opts.sampCols.slice(0, 3).map(cleanColumn) : []
     this.opts.sampCols = cols.length ? cols : SAMPLE_COLUMNS
-    // SmolLM2 is slower: start with fewer runs (the user can raise it)
-    if (read<Partial<ExpOptions>>('lsd.experiment.' + modelId)?.sampRuns === undefined && modelId !== 'gpt2') this.opts.sampRuns = 10
     this.opts.sampRuns = Math.min(SAMPLE_RUNS.max, Math.max(SAMPLE_RUNS.min, Math.round(this.opts.sampRuns) || 20))
     this.opts.sampLen = Math.min(SAMPLE_LEN.max, Math.max(SAMPLE_LEN.min, Math.round(this.opts.sampLen) || 10))
     if (!['char', 'byte', 'mine'].includes(this.opts.tokMode)) this.opts.tokMode = 'char'
     if (this.opts.koMode !== 'zero' && this.opts.koMode !== 'mean') this.opts.koMode = 'zero'
+    if (!Array.isArray(this.opts.wiEntries)) this.opts.wiEntries = []
+    if (this.opts.wiRef !== 'edited') this.opts.wiRef = 'original'
+    if (this.opts.wiInside !== 'all') this.opts.wiInside = 'resid'
+    const d = this.distSettings()
+    Object.assign(this.opts, { distK: d.k, distT: d.temperature, distLr: d.lr, distInit: d.init })
   }
 
   subscribe = (fn: () => void) => { this.listeners.add(fn); return () => { this.listeners.delete(fn) } }
@@ -312,6 +358,20 @@ export class ExperimentStore {
     this.opts = { ...this.opts, ...o }
     write('lsd.experiment.' + this.modelId, this.opts)
     this.notify()
+  }
+
+  /**
+   * Back to the model's defaults: every part on, every tab's options, no direction handed over. The open tab, the
+   * results shown and the experiment log stay, formulas of the What if list are switched off (not deleted), and a job
+   * that is running goes on with what it started with.
+   */
+  resetConditions() {
+    this.steerDir = null
+    this.trajDir = null
+    this.setAblation(Ablation.none)
+    const { tab, wiEntries } = this.opts
+    this.setOpts({ ...defaultOpts(this.modelId, this.weights.config.nLayer), tab, wiEntries: wiEntries.map(e => ({ ...e, on: false })) })
+    if (!this.running) this.distReset()
   }
 
   /** The settings a comparison uses: Home's, with the Experiment page's token count and (optionally) temperature 0. */
@@ -336,6 +396,9 @@ export class ExperimentStore {
         if (i >= 0) this.progress = Math.max(this.progress, Math.min(1, (i + (total > 0 ? Math.min(1, done / total) : 0)) / this.plan.length))
         this.notify()
       },
+      // generate() and readText() (Switch off / scale parts, Steering, the debugger's comparison column) follow the
+      // compute device picked on Settings; the other studies run on the CPU
+      gpu: deviceStore.choice() === 'gpu' ? { passes: 0, error: '' } : undefined,
     }
     this.ctl = ctl
     return ctl
@@ -373,9 +436,11 @@ export class ExperimentStore {
   }
 
   private async baseline(prompt: number[], settings: GenSettings, ctl: Control): Promise<RunOut> {
-    if (this.base && sameRun(this.base, prompt, settings)) return this.base.out
+    // kept per device too: GPU and CPU agree only to about 1e-6, which can flip a near-tie when sampling
+    const device: DeviceChoice = ctl.gpu ? 'gpu' : 'cpu'
+    if (this.base && this.base.device === device && sameRun(this.base, prompt, settings)) return this.base.out
     const out = await generate(this.weights, prompt, settings, Ablation.none, ctl, 'Unmodified model')
-    this.base = { prompt, settings, out }
+    this.base = { prompt, settings, device, out }
     return out
   }
 
@@ -389,7 +454,7 @@ export class ExperimentStore {
       this.result = r
       this.markDone('off')
       log.info('experiment', 'Comparison finished', {
-        ms: Math.round(r.ms), divergeAt: r.divergeAt, maxKL: +Math.max(0, ...r.scores.map(s => s.kl)).toFixed(4),
+        ms: Math.round(r.ms), device: r.device, gpuError: ctl.gpu?.error || undefined, divergeAt: r.divergeAt, maxKL: +Math.max(0, ...r.scores.map(s => s.kl)).toFixed(4),
         base: r.base.ids.length, ablated: r.abl.ids.length,
       })
       return r
@@ -418,7 +483,7 @@ export class ExperimentStore {
       this.steerText = dir ? { a: dir.nameA, b: dir.nameB } : { a: steerA, b: steerB }
       this.steerScores = new Map()
       this.steerSel = r.runs.findIndex(x => x.scale === Math.abs(steerMax)) >= 0 ? r.runs.findIndex(x => x.scale === Math.abs(steerMax)) : r.runs.length - 1
-      log.info('experiment', 'Steering finished', { ms: Math.round(r.ms), norm: +vec.norm.toFixed(3), residNorm: +vec.residNorm.toFixed(3), texts: r.runs.map(x => x.ids.length) })
+      log.info('experiment', 'Steering finished', { ms: Math.round(r.ms), device: r.device, norm: +vec.norm.toFixed(3), residNorm: +vec.residNorm.toFixed(3), texts: r.runs.map(x => x.ids.length) })
       await this.loadScores(ctl)
       this.markDone('steer')
       return r
@@ -433,14 +498,40 @@ export class ExperimentStore {
     if (!this.steerScores.has(i)) void this.guard('Steering comparison', ctl => this.loadScores(ctl), [], 'steer')
   }
 
-  private async loadScores(ctl: Control) {
+  private async loadScores(ctl: Control, i = this.steerSel) {
     const r = this.steer
-    const i = this.steerSel
     if (!r || this.steerScores.has(i)) return
     const base = r.runs.find(x => x.scale === 0)
     if (!base) return
     ctl.onProgress?.('Reading the unmodified text with steering', 0, 1)
     this.steerScores.set(i, await steerScores(this.weights, r.prompt, base, r.vec, r.runs[i].scale, ctl))
+  }
+
+  /**
+   * How much of the steering result the CSV holds (CR008): texts generated, and detailed comparisons computed out of
+   * the strengths that have one (strength 0 is the reference and is not counted).
+   */
+  steerCoverage(): { gen: number; genTotal: number; cmp: number; cmpTotal: number } | null {
+    const r = this.steer
+    if (!r) return null
+    const idx = r.runs.map((x, i) => (x.scale !== 0 ? i : -1)).filter(i => i >= 0)
+    return { gen: r.runs.length, genTotal: r.runs.length, cmp: idx.filter(i => this.steerScores.has(i)).length, cmpTotal: idx.length }
+  }
+
+  /** Compute the detailed comparison of every strength that does not have one yet (CR008). */
+  loadAllSteerScores() {
+    const r = this.steer
+    if (!r) return
+    const todo = r.runs.map((x, i) => (x.scale !== 0 && !this.steerScores.has(i) ? i : -1)).filter(i => i >= 0)
+    if (!todo.length) return
+    log.info('experiment', 'Steering: computing the remaining detailed comparisons', { strengths: todo.map(i => r.runs[i].scale) })
+    void this.guard('Steering comparison', async ctl => {
+      for (let k = 0; k < todo.length; k++) {
+        this.progress = k / todo.length
+        await this.loadScores(ctl, todo[k])
+        this.notify()
+      }
+    }, todo.map(() => 'Reading the unmodified text with steering'), 'steer')
   }
 
   /** The steering of the picked strength, for the debugger (null for strength 0). */
@@ -793,6 +884,149 @@ export class ExperimentStore {
   switchOffHead(layer: number, head: number) {
     this.setAblation(Ablation.of({ heads: [[layer, head]] }))
     this.setOpts({ tab: 'off' })
+  }
+
+  /**
+   * What if keeps its own original run, always from the CPU code the edited model runs on: baseline() may come from
+   * another device, and a rounding difference could then pass for an effect of the edit
+   */
+  private wiBase: { prompt: number[]; settings: GenSettings; out: RunOut } | null = null
+
+  /** What if: the original model's free text of the last run, when the prompt and settings are the same. */
+  private wiOriginal(prompt: number[], settings: GenSettings): RunOut | undefined {
+    return this.wiBase && sameRun(this.wiBase, prompt, settings) ? this.wiBase.out : undefined
+  }
+
+  /** What if: the original model against the model with the edited formulas of the tab's list. */
+  runWhatIf(s: WhatIfSettings) {
+    log.info('experiment', 'What if started', { promptTokens: s.prompt.length, settings: s.settings, edits: s.entries.filter(e => e.on).map(e => ({ kind: e.kind, layer: e.layer, expr: e.expr })), reference: s.reference, inside: s.inside })
+    this.wiSweepLast = false
+    return this.guard('What if', async ctl => {
+      const r = await whatIf(this.weights, s, ctl, this.wiOriginal(s.prompt, s.settings))
+      this.wiBase = { prompt: s.prompt, settings: s.settings, out: r.base }
+      this.wi = r
+      this.markDone('whatif')
+      log.info('experiment', 'What if finished', {
+        ms: Math.round(r.ms), firstDiff: r.firstDiff, error: r.error, maxKL: +Math.max(0, ...r.scores.map(x => x.kl)).toFixed(6), insideRows: r.insideRows.length,
+      })
+      return r
+    }, ['Unmodified model', 'Model with edited formulas', 'Reading the same text with both models'], 'whatif')
+  }
+
+  /** What if: the same comparison for each value of c in one formula (fills in one value at a time). */
+  runSweep(s: SweepSettings) {
+    log.info('experiment', 'Formula sweep started', { promptTokens: s.prompt.length, values: s.values, generate: s.generate, entry: s.entryId })
+    this.wiSweep = null
+    this.wiSweepLast = true
+    return this.guard('Formula sweep', async ctl => {
+      const r = await sweep(this.weights, s, ctl, x => { this.wiSweep = x; this.notify() }, this.wiOriginal(s.prompt, s.settings))
+      if (r.base) this.wiBase = { prompt: s.prompt, settings: s.settings, out: r.base }
+      this.wiSweep = r
+      this.markDone('whatif')
+      log.info('experiment', 'Formula sweep finished', { ms: Math.round(r.ms), points: r.points.map(p => ({ v: p.value, kl: Number.isFinite(p.kl) ? +p.kl.toFixed(6) : null })) })
+      return r
+    }, s.generate ? ['Unmodified model', 'Sweeping'] : ['Sweeping'], 'whatif')
+  }
+
+  /** Distillation settings from the options, kept in range. */
+  distSettings(): DistillSettings {
+    const o = this.opts
+    return cleanDistill({ k: o.distK, temperature: o.distT, lr: o.distLr, init: o.distInit })
+  }
+
+  /** Distillation: read the teacher on the prompt, then put both students at the start. `keep`: the prompt is the sentence so far. */
+  runDistTeacher(prompt: number[], keep = false) {
+    log.info('experiment', 'Distillation: reading the teacher', { promptTokens: prompt.length, settings: this.distSettings() })
+    this.distAuto = false
+    return this.guard('Distillation', async ctl => {
+      const t = await readTeacher(this.weights, prompt, ctl)
+      if (!keep) this.distSent = null
+      this.distTeacher = t
+      this.dist = startDistill(t, this.distSettings())
+      this.markDone('distill')
+      log.info('experiment', 'Distillation: teacher read', { ms: Math.round(t.ms), candidates: this.dist.cand.ids, outside: +this.dist.cand.outside.toFixed(4) })
+      return t
+    }, ['Reading the teacher’s prediction'], 'distill')
+  }
+
+  /**
+   * Distillation: add a student's word (A: its top word, B: drawn by its probabilities) to the sentence and read the teacher on the longer text. Nothing changes
+   * when the reading is cancelled or fails. The model's end mark finishes the sentence without another reading.
+   */
+  distNext(who: Student, text: string, chat: boolean) {
+    const s = this.dist
+    if (!s || this.running) return
+    const cur = this.distSent
+    if (cur?.words[cur.words.length - 1]?.stop) return
+    const word = wordOf(s, who, Math.random())
+    if (!word) return
+    this.distAuto = false
+    const old = cur ?? { base: s.teacher.prompt, baseText: text, chat, words: [] }
+    const next: Sentence = { ...old, words: [...old.words, word] }
+    log.info('experiment', 'Distillation: word added', { student: who, token: word.id, updates: s.step, words: next.words.length, end: word.stop })
+    if (word.stop) { this.distSent = next; this.notify(); return }
+    return this.guard('Distillation', async ctl => {
+      const t = await readTeacher(this.weights, sentenceIds(next), ctl)
+      this.setSentence(old, next)
+      this.distTeacher = t
+      this.dist = startDistill(t, this.distSettings())
+      this.markDone('distill')
+      return t
+    }, ['Reading the teacher’s prediction'], 'distill')
+  }
+
+  /** Take back the last word, or all of them: the teacher and the students return as they were (no new run). */
+  distBack(all = false) {
+    const cur = this.distSent
+    if (!cur?.words.length || this.running) return
+    this.distAuto = false
+    const n = all ? 0 : cur.words.length - 1
+    const { state } = cur.words[n]
+    this.setSentence(cur, { ...cur, words: cur.words.slice(0, n) })
+    this.distTeacher = state.teacher
+    // settings changed since then: the students of that word start over with the new ones
+    const now = this.distSettings()
+    this.dist = JSON.stringify(now) === JSON.stringify(state.settings) ? state : startDistill(state.teacher, now)
+    log.info('experiment', 'Distillation: words taken back', { words: n })
+    this.notify()
+  }
+
+  private setSentence(old: Sentence, next: Sentence) {
+    const from = sentenceText(old), to = sentenceText(next)
+    this.distText = from === to ? null : { from, to }
+    this.distSent = next.words.length ? next : null
+  }
+
+  /** Change distillation settings: both students start over from the teacher already read (no new run). */
+  setDistOpts(o: Partial<Pick<ExpOptions, 'distK' | 'distT' | 'distLr' | 'distInit'>>) {
+    this.opts = { ...this.opts, ...o }
+    write('lsd.experiment.' + this.modelId, this.opts)
+    this.distReset()
+  }
+
+  /** `n` more updates of both students. */
+  distStep(n: number) {
+    if (!this.dist) return
+    stepDistill(this.dist, n)
+    if (this.dist.step >= DISTILL_MAX_STEPS) this.distAuto = false
+    this.notify()
+  }
+
+  /** Both students back to the start (same settings give the same numbers again). */
+  distReset() {
+    this.distAuto = false
+    if (this.distTeacher) {
+      this.dist = startDistill(this.distTeacher, this.distSettings())
+      log.info('experiment', 'Distillation: students start over', { settings: this.dist.settings })
+    }
+    this.notify()
+  }
+
+  setDistAuto(on: boolean) {
+    if (on && (!this.dist || this.dist.step >= DISTILL_MAX_STEPS)) return
+    if (this.distAuto !== on && this.dist) log.info('experiment', on ? 'Distillation: auto updates started' : 'Distillation: auto updates paused', { step: this.dist.step })
+    this.distAuto = on
+    this.notify()
   }
 
   cancel() { if (this.ctl) this.ctl.cancelled = true }

@@ -3,6 +3,57 @@
 All notable changes to LLM Visual Step Debugger are listed here, newest first.
 Each version is also published as a [GitHub Release](https://github.com/Daisuke-US/llm-visual-step-debugger/releases).
 
+## v1.1.0 — 2026-12-31
+
+New experiments on formulas and on how a small model learns from a big one, formula edits in the middle of a run, a safety check of the model files, and the Experiment page's main comparisons on the GPU.
+
+### Debugger
+
+- **Apply from here**: formula edits can now take effect in the middle of a run. Everything computed from then on uses the new formulas; the steps already computed keep the old ones. Before, an edit always needed a run from the start.
+- An edit can cover one block, all blocks or a list such as `0-3, 7`; edits of the attention scores and Softmax can be limited to some query heads.
+- When a preset's label and its formula do not match (**Temperature 0.5** puts `s * 2`), the page now says why.
+- Formulas in the edit list are typeset (fractions, roots, superscripts), and the status bar says whether the edits are used on the page you are on.
+- More height for the current operation: three rows of tokens, and **Answer so far** and an unused **Modified formulas** list are folded to one line.
+
+### Experiment
+
+Two new tabs, so there are now sixteen in seven groups:
+
+- **What if (formulas)**: compare the model with changed formulas to the original on the same text: the generated texts, KL divergence, entropy, the rank of each token, and how far the values inside the model move. Sweep one number of a formula over up to 20 values. Export the result as JSON and CSV for analysis.
+- **Distillation**: the loaded model is the teacher and two tiny students (one score per candidate token) learn its next-token prediction, one from the top answer only and one from the whole distribution. Then add a student's word to the text and go on, word by word, to the end of the sentence.
+
+On the existing tabs:
+
+- **Track one token** (Switch off or scale parts, Steering, and Analysis → Logit lens): the probability and rank of any token at every position or depth, even far outside the top 5.
+- **Hold this result**: keep one comparison and see the next one against it.
+- **Copy conditions**: copy the version, model, settings and changes behind a result as text.
+- Steering shows how much of the result the CSV holds, and **Compute the rest** fills in what is missing.
+- **Switch off or scale parts** and **Add a direction (steering)** now run on the GPU when it is picked on Settings, and so does the unmodified run that the Debugger compares with.
+
+### Model files
+
+- **Safety check**: downloads come from a fixed version on Hugging Face, and the size and SHA-256 of every file are compared with the published ones each time it is read. Files with hidden, extra or missing data, or with NaN or infinite values, are refused.
+- Home marks each model as **Verified**, **Unregistered** or **Blocked**, and Settings shows the result for each file. If you open a file of your own that is not one of the published ones, the app asks before using it.
+- `npm run download-model` also checks the files that are already there, and replaces a file that does not match only with `--replace`.
+- Models already downloaded with v1.0.0 are checked and kept; nothing needs to be downloaded again.
+
+### Across the app
+
+- **Defaults** or **Changed (N)** in the top bar: one list of every setting that differs from its default, and one button to put them all back. A short notice at start-up says when settings from the last visit are in use.
+- **ⓘ** next to measures such as KL, logits, cosine and temperature: a one-line definition, with the full one in the help.
+- **Recording** (Alt+R): hides the meters, the version line and small helper texts for lessons and screen recordings.
+
+### Fixes
+
+- **Weights**: the colours and the ± range now follow the matrix you pick. Before, they kept the scale of the first matrix shown. In narrow windows and split view, the heatmap no longer covers the distribution and the value table.
+- **Network**: the Sampling row no longer prints its label over its description.
+
+### Documentation
+
+- The README opens with a split-view screenshot, and the README, manual and screen specification cover the new features in all four languages.
+- [Discussions](https://github.com/Daisuke-US/llm-visual-step-debugger/discussions) are open for questions and ideas; bugs and feature requests still go to Issues.
+- The software has its own DOI, [10.5281/zenodo.25567082](https://doi.org/10.5281/zenodo.25567082) (all versions).
+
 ## v1.0.0 — 2026-12-23
 
 The first public release. Everything below is new.

@@ -51,13 +51,78 @@ export interface EditSpec {
   inBlock: boolean
 }
 
+/**
+ * Where an edit applies: one block, 'all' blocks, a list of blocks (sorted, at least two), or -1 for ops outside the
+ * blocks.
+ */
+export type EditScope = number | 'all' | number[]
+
+/** Ops whose formula is computed per attention head: an edit of them can be limited to some query heads. */
+export const HEAD_OPS: readonly OpKind[] = ['scores', 'softmax']
+
 /** An edit of one op's formula for a whole run. */
 export interface FormulaEdit {
   kind: OpKind
-  /** block the edit applies to; 'all' = every block; -1 for ops outside the blocks */
-  layer: number | 'all'
+  /** blocks the edit applies to (see EditScope) */
+  layer: EditScope
+  /** scores and softmax only: the query heads the edit applies to (sorted); missing = every head */
+  heads?: number[]
   expr: string
   fn: Compiled
+}
+
+/** true when the edit's scope covers block `l` */
+export function scopeHas(layer: EditScope, l: number): boolean {
+  return layer === 'all' || (Array.isArray(layer) ? layer.includes(l) : layer === l)
+}
+
+/** The first block an edit applies to (0 for all blocks, -1 outside the blocks). */
+export const firstBlock = (layer: EditScope): number => (layer === 'all' ? 0 : Array.isArray(layer) ? layer[0] : layer)
+
+/** The blocks of a scope, 0-based (all blocks: 0 … nLayer − 1; outside the blocks: none). */
+export const scopeBlocks = (layer: EditScope, nLayer: number): number[] =>
+  layer === 'all' ? Array.from({ length: nLayer }, (_, l) => l) : Array.isArray(layer) ? [...layer] : layer >= 0 ? [layer] : []
+
+/** true when two edits have the same scope (blocks and heads) */
+export function sameScope(a: Pick<FormulaEdit, 'layer' | 'heads'>, b: Pick<FormulaEdit, 'layer' | 'heads'>): boolean {
+  return JSON.stringify(a.layer) === JSON.stringify(b.layer) && JSON.stringify(a.heads ?? null) === JSON.stringify(b.heads ?? null)
+}
+
+/**
+ * A list of block or head numbers typed by the user, such as "0-3, 7 9": numbers and ranges separated by commas or
+ * spaces, each in 0 … max − 1. Sorted without repeats; null when something else is typed or nothing is left.
+ */
+export function parseIndexList(text: string, max: number): number[] | null {
+  const out = new Set<number>()
+  const parts = text.split(/[,\s]+/).filter(Boolean)
+  if (!parts.length) return null
+  for (const p of parts) {
+    const m = /^(\d+)(?:[-–](\d+))?$/.exec(p)
+    if (!m) return null
+    const a = Number(m[1]), b = m[2] === undefined ? a : Number(m[2])
+    if (a > b || b >= max) return null
+    for (let i = a; i <= b; i++) out.add(i)
+  }
+  return [...out].sort((x, y) => x - y)
+}
+
+/** A list of blocks as a scope: one block stays a number, every block becomes 'all'. */
+export function blocksScope(list: number[], nLayer: number): EditScope {
+  if (list.length === 1) return list[0]
+  if (list.length === nLayer) return 'all'
+  return list
+}
+
+/** A typed list in short form: "0–3, 7". */
+export function listText(list: readonly number[]): string {
+  const out: string[] = []
+  for (let i = 0; i < list.length; i++) {
+    let j = i
+    while (j + 1 < list.length && list[j + 1] === list[j] + 1) j++
+    out.push(j > i + 1 ? `${list[i]}–${list[j]}` : j === i + 1 ? `${list[i]}, ${list[j]}` : `${list[i]}`)
+    i = j
+  }
+  return out.join(', ')
 }
 
 /** The edit spec of an op, or null if its formula cannot be edited (attention output, probabilities, sampling). */
@@ -113,13 +178,15 @@ export function editSpec(kind: OpKind, arch: ArchId, cfg: Pick<ModelConfig, 'rop
 }
 
 /** Build an edit, or say why the expression was refused. */
-export function makeEdit(kind: OpKind, layer: number | 'all', expr: string, arch: ArchId, cfg: Pick<ModelConfig, 'ropeTheta'>):
+export function makeEdit(kind: OpKind, layer: EditScope, expr: string, arch: ArchId, cfg: Pick<ModelConfig, 'ropeTheta'>, heads?: number[]):
   { ok: true; edit: FormulaEdit } | { ok: false; error: FormulaError } {
   const spec = editSpec(kind, arch, cfg)
   if (!spec) return { ok: false, error: { code: 'syntax', pos: 0 } }
   const r = parseFormula(expr, spec.vars)
   if (!r.ok) return r
-  return { ok: true, edit: { kind, layer: spec.inBlock ? layer : -1, expr: expr.trim(), fn: r.fn } }
+  const edit: FormulaEdit = { kind, layer: spec.inBlock ? layer : -1, expr: expr.trim(), fn: r.fn }
+  if (heads && HEAD_OPS.includes(kind)) edit.heads = heads
+  return { ok: true, edit }
 }
 
 /** Most edits one run can use at the same time (an edit of all blocks counts as one). */
@@ -127,7 +194,7 @@ export const MAX_EDITS = 6
 
 /** true when `edit` applies to op `kind` of block `layer` (-1 outside the blocks) */
 function covers(edit: Pick<FormulaEdit, 'kind' | 'layer'>, kind: OpKind, layer: number): boolean {
-  return edit.kind === kind && (edit.layer === 'all' || edit.layer === layer)
+  return edit.kind === kind && scopeHas(edit.layer, layer)
 }
 
 /** The edit of `edits` that applies to op `kind` of block `layer`, or undefined (edits of one run never overlap). */
@@ -140,9 +207,15 @@ export function editCovers(edits: readonly Pick<FormulaEdit, 'kind' | 'layer'>[]
   return !!editFor(edits, kind, layer)
 }
 
-/** true when two edits would change the same op in some block (same op, and the same block or one of them all blocks) */
+/**
+ * true when two edits would change the same op in some block (same op and a block in common). Head lists do not
+ * matter: one op of one block has at most one edit.
+ */
 export function editsOverlap(a: Pick<FormulaEdit, 'kind' | 'layer'>, b: Pick<FormulaEdit, 'kind' | 'layer'>): boolean {
-  return a.kind === b.kind && (a.layer === 'all' || b.layer === 'all' || a.layer === b.layer)
+  if (a.kind !== b.kind) return false
+  if (a.layer === 'all' || b.layer === 'all') return true
+  const la = Array.isArray(a.layer) ? a.layer : [a.layer], lb = Array.isArray(b.layer) ? b.layer : [b.layer]
+  return la.some(l => lb.includes(l))
 }
 
 /** Thrown by a forward pass when an edited formula gives NaN or ±∞. */
@@ -159,8 +232,10 @@ export class FormulaValueError extends Error {
 export interface EditEntry {
   id: number
   kind: OpKind
-  /** block; 'all' = every block; -1 for ops outside the blocks */
-  layer: number | 'all'
+  /** blocks (see EditScope) */
+  layer: EditScope
+  /** scores and softmax: query heads (missing = every head) */
+  heads?: number[]
   expr: string
   on: boolean
 }
@@ -182,10 +257,12 @@ export function refuseOn(list: readonly EditEntry[], e: Pick<EditEntry, 'id' | '
  * replaced, otherwise a new entry (id `newId`) is added at the end. Refused (list unchanged) when the entry cannot be
  * switched on.
  */
-export function putEntry(list: readonly EditEntry[], kind: OpKind, layer: number | 'all', expr: string, newId: number):
+export function putEntry(list: readonly EditEntry[], kind: OpKind, layer: EditScope, expr: string, newId: number, heads?: number[]):
   { ok: true; list: EditEntry[] } | { ok: false; refusal: EntryRefusal } {
-  const same = list.find(e => e.kind === kind && e.layer === layer)
+  const h = heads && HEAD_OPS.includes(kind) ? heads : undefined
+  const same = list.find(e => e.kind === kind && sameScope(e, { layer, heads: h }))
   const entry: EditEntry = { id: same?.id ?? newId, kind, layer, expr: expr.trim(), on: true }
+  if (h) entry.heads = h
   const refusal = refuseOn(list, entry)
   if (refusal) return { ok: false, refusal }
   return { ok: true, list: same ? list.map(e => (e.id === same.id ? entry : e)) : [...list, entry] }
@@ -196,7 +273,7 @@ export function entryEdits(list: readonly EditEntry[], arch: ArchId, cfg: Pick<M
   const out: FormulaEdit[] = []
   for (const e of list) {
     if (!e.on) continue
-    const r = makeEdit(e.kind, e.layer, e.expr, arch, cfg)
+    const r = makeEdit(e.kind, e.layer, e.expr, arch, cfg, e.heads)
     if (r.ok) out.push(r.edit)
   }
   return out
@@ -205,10 +282,10 @@ export function entryEdits(list: readonly EditEntry[], arch: ArchId, cfg: Pick<M
 /** true when the run's edits are exactly the switched-on entries (same ops, scopes and formulas) */
 export function entriesApplied(list: readonly EditEntry[], edits: readonly FormulaEdit[]): boolean {
   const on = list.filter(e => e.on)
-  return on.length === edits.length && on.every(e => edits.some(d => d.kind === e.kind && d.layer === e.layer && d.expr === e.expr))
+  return on.length === edits.length && on.every(e => edits.some(d => d.kind === e.kind && sameScope(d, e) && d.expr === e.expr))
 }
 
 /** true when the run uses entry `e` as it is now (same op, scope and formula) */
 export function entryInRun(e: EditEntry, edits: readonly FormulaEdit[]): boolean {
-  return edits.some(d => d.kind === e.kind && d.layer === e.layer && d.expr === e.expr)
+  return edits.some(d => d.kind === e.kind && sameScope(d, e) && d.expr === e.expr)
 }

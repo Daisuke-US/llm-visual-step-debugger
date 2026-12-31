@@ -181,21 +181,23 @@ C:\myprojects\llm-visual-step-debugger\public\models\gpt2\model.safetensors
 C:\myprojects\llm-visual-step-debugger\public\models\smollm2-135m-instruct\ (model.safetensors, config.json, tokenizer.json)
 ```
 
+方法 A 会检查所有文件的 SHA-256，包括已经存在的文件。如果某个文件不是官方文件，它会停止并保留原文件；要重新下载，请加上 `--replace`（例如 `npm run download-model -- gpt2 --replace`）。应用在加载模型时也会做同样的检查。
+
 ### 方法 B：在浏览器中手动下载
 
 如果方法 A 不成功，请在浏览器中打开下面的网址，保存文件，并以 `model.safetensors` 为名放到与上面相同的位置
 （`public\models\gpt2\` 文件夹；没有就新建）。
 
 ```
-https://huggingface.co/openai-community/gpt2/resolve/main/model.safetensors?download=true
+https://huggingface.co/openai-community/gpt2/resolve/607a30d783dfa663caf39e06633721c8d4cfcd7e/model.safetensors?download=true
 ```
 
 对于 SmolLM2，把下面三个文件以相同的名称放到 `public\models\smollm2-135m-instruct\`：
 
 ```
-https://huggingface.co/HuggingFaceTB/SmolLM2-135M-Instruct/resolve/main/model.safetensors?download=true
-https://huggingface.co/HuggingFaceTB/SmolLM2-135M-Instruct/resolve/main/config.json?download=true
-https://huggingface.co/HuggingFaceTB/SmolLM2-135M-Instruct/resolve/main/tokenizer.json?download=true
+https://huggingface.co/HuggingFaceTB/SmolLM2-135M-Instruct/resolve/12fd25f77366fa6b3b4b768ec3050bf629380bac/model.safetensors?download=true
+https://huggingface.co/HuggingFaceTB/SmolLM2-135M-Instruct/resolve/12fd25f77366fa6b3b4b768ec3050bf629380bac/config.json?download=true
+https://huggingface.co/HuggingFaceTB/SmolLM2-135M-Instruct/resolve/12fd25f77366fa6b3b4b768ec3050bf629380bac/tokenizer.json?download=true
 ```
 
 ### 方法 C：什么都不下载
@@ -361,7 +363,7 @@ git clone https://github.com/Daisuke-US/llm-visual-step-debugger.git llm-visual-
 
    开始按钮位于页面顶部；按钮上只显示名称，鼠标悬停时显示说明。提示词下方的 **Output**（输出）框显示本次运行到目前为止生成的文字（只读；对话格式只显示回答）。文字增加时会保持最新内容可见；向上滚动可阅读前面的内容，点击 **↓ 最新** 回到末尾。换行显示为 ↵（复制时不包含）；勾选 **去掉换行** 可把回答作为一段连续文字阅读。
 
-   **提示词**标题右侧的设置（**Max output tokens**（最大输出 token 数）、**Temperature**、**Top-k**、**Top-p**、**Repetition penalty**（重复惩罚）、**Seed**，以及小按钮 **↺ 默认值**）只接受模型可用的值；范围显示在每个输入框下方。输入过大的数会立即变成上限。Max output tokens 最多为模型的上下文长度（GPT-2 为 1,024 个 token，SmolLM2 为 8,192）减去提示词，显示为 `最多可输出 1,015`（鼠标悬停显示 `上下文 1,024 − 提示词 9`），并有小链接 **设为最大值**。低于模型默认值（GPT-2 为 20，SmolLM2 为 128）时（例如被长提示词调低到 1 之后），输入框变红，并出现带 **恢复默认值**、**设为最大值** 按钮的警告。
+   **提示词**标题右侧的设置（**Max output tokens**（最大输出 token 数）、**Temperature**、**Top-k**、**Top-p**、**Repetition penalty**（重复惩罚）、**Seed**，以及小按钮 **↺ 默认值**）只接受模型可用的值；范围显示在每个输入框下方。输入过大的数会立即变成上限。Max output tokens 最多为模型的上下文长度（GPT-2 为 1,024 个 token，SmolLM2 为 8,192）减去提示词，显示为 `最多可输出 1,015`（鼠标悬停显示 `上下文 1,024 − 提示词 9`），并有小链接 **设为最大值**。低于模型默认值（GPT-2 为 20，SmolLM2 为 128）时（例如被长提示词调低到 1 之后），输入框变红，并出现带 **恢复默认值**、**设为最大值** 按钮的警告。顶部栏显示**默认设置**或**有更改（N）**：点击可查看所有与模型默认值不同的设置，并用**将此模型的运行条件恢复为默认值**一次性恢复。
 2. **Debugger**（调试器）：用键盘一次执行一个运算。
 
 | 按键 | 作用 |
@@ -395,7 +397,7 @@ git clone https://github.com/Daisuke-US/llm-visual-step-debugger.git llm-visual-
 
 **改写公式**
 
-在调试器中，按运算公式右侧的 **✎ 改写公式**，选择一个变体（例如 GELU → **ReLU**）或自己写右边（例如 `max(u, 0)`），选择 **这个块** 或 **所有块**，再按 **▶ 应用并从头运行**。运行会用改写后的公式从头开始，未改写的模型同步运行：在每个运算上方切换 **显示：改写后 / 原来 / 差**，并在橙色横幅中比较两段文本。**↺ 恢复原公式** 可撤销。只能输入数字、小写字母、`+ - * / ^ ( ) ,` 和小数点；错误会在运行前用红字显示。带滑块的变体（α、β、c）会把滑块的数值写进公式。权重不会改变（不是重新训练的模型）；改写后的运行会在底部状态栏显示 **✎ 已改写**，即使选了 GPU 也在 CPU 上计算。最多可以同时开启 6 项改写：每次应用的改写都会加入调试器上方的 **已改写的公式** 列表，可以开/关、修改（✎）或删除（✕），然后按 **▶ 应用并从头运行**；**↺ 全部关闭并运行** 回到原公式。要用一次运行试多项改写，可在各公式框按 **＋ 仅应用**（只放入列表），然后在列表中按一次 **▶ 应用并从头运行**。
+在调试器中，按运算公式右侧的 **✎ 改写公式**，选择一个变体（例如 GELU → **ReLU**）或自己写右边（例如 `max(u, 0)`），选择 **这个块** 或 **所有块**，再按 **▶ 应用并从头运行**。运行会用改写后的公式从头开始，未改写的模型同步运行：在每个运算上方切换 **显示：改写后 / 原来 / 差**，并在橙色横幅中比较两段文本。**↺ 恢复原公式** 可撤销。只能输入数字、小写字母、`+ - * / ^ ( ) ,` 和小数点；错误会在运行前用红字显示。带滑块的变体（α、β、c）会把滑块的数值写进公式。权重不会改变（不是重新训练的模型）；改写后的运行会在底部状态栏显示 **✎ 已改写**，即使选了 GPU 也在 CPU 上计算。最多可以同时开启 6 项改写：每次应用的改写都会加入调试器上方的 **已改写的公式** 列表，可以开/关、修改（✎）或删除（✕），然后按 **▶ 应用并从头运行**；**↺ 全部关闭并运行** 回到原公式。要用一次运行试多项改写，可在各公式框按 **＋ 仅应用**（只放入列表），然后在列表中按一次 **▶ 应用并从头运行**。要不重新开始就改变公式，请按 **▶ 从这里应用**（在公式框或列表中）：此后计算的运算使用新公式，已计算的步骤和之前词元的 K、V 保持不变，因此结果可能与从头运行不同。列表显示每次更改从哪个词元的哪个运算开始；在 GPU 上，更改从下一个词元开始，在 CPU 上计算。
 
 **自动单步**：按 **A**、顶栏的 **⟳ Auto**，或调试器工具栏的 **⟳ Auto step (1s)**（自动单步 (1 秒)），应用会每秒替你按一次“单步进入”。窗口会出现橙色边框，顶栏显示 **AUTO** 和 **■ Stop**（停止）。遇到断点或运行结束时，或者按下 **A**、**Esc** 或其他任何单步按键或按钮时，自动单步会停止。用来观看 3D 或 Filter 视图自己动起来很方便。
 
@@ -434,7 +436,7 @@ git clone https://github.com/Daisuke-US/llm-visual-step-debugger.git llm-visual-
   - **已固定神经元的实验**（Neural net 视图右栏）使用所有已固定的神经元（无论是否勾选）。**关闭** 在目前读过的文本的每个词元上把它们保持为固定值：**设为 0**（零消融）或 **设为平均值**（每个神经元一直输出它在本文本上的平均值，因此不再对词元作出反应）。按 **固定 N 个神经元并运行**，会显示每个神经元在最后一个词元上的值和固定后的值、下一个词元各候选在固定前后的概率及其差（百分点；① = 原来的第一候选，★ = 新的第一候选），以及两个分布的 KL 散度。**比较提示词** 读入第二个提示词 B（对话运行中套用相同的对话模板和系统文本），列出每个神经元在 A（本次运行的文本）和 B 最后一个词元上的值以及 B − A，并为每个提示词画一条柱状条（每个词元一根柱，最新 40 个，两行同一刻度，|值| 最大的柱带边框，悬停显示词元）。两者都在 CPU 上用包含 Experiment 页面修改的另一份模型副本计算，因此调试器的运行不会改变；文本、固定的神经元或设置改变后，结果会标为已过期。每个实验计算两遍（GPT-2 small 每遍几秒）。
   - **对输出的效果**（过滤器）：打开 **按效果着色**，当 token 到达 logits 后，就能看到哪些部件产生了输出词。如果某块把该词推高，布变成绿色；压低则为紫色；几乎无关（不到最大值的 10%）则为浅灰色，并标出其注意力（A）和 MLP（M）的分数。分数是该部件在最后位置给该词的 logit（减去所有词的平均）加上的量（直接 logit 归因：Final norm 的缩放取自本次运行，所以分数之和正好等于 logit 差，右侧卡片会核对）。选择 **与第 2 名之差** 则与第二个候选比较；点击候选词则改为衡量该词。**③ 明细** 显示块 × 头的分数表（点击格子可看到该头读得最多的词）；**关闭部件来验证** 依次把每个部件替换为 **0** 或 **平均值**（本次运行所有 token 上的平均），并从该块重新计算，显示该词保留的概率（温度 1）。降到原来的 2/3 以下 = 起了作用，升到 1.5 倍以上 = 一直在压低该词，分数小但下降大 = 间接起作用（为后面的部件做准备）。
 
-6. **Experiment**（实验）：修改模型的部件，观察输出如何变化。页面有十四个标签页，分为五组：**关闭组件**（关闭或缩放组件、逐个关闭头、替换数值）、**方向**（引导、寻找方向）、**读取内部**（贡献分解、事实记忆、归纳头、注意力汇聚、表示轨迹）、**输入**（输入重要性、位置、分词）和 **输出**（抽样）。每组有边框和小标题。在手机（窄窗口）上，分组变成 **分组** 菜单，只显示所选分组的标签页。
+6. **Experiment**（实验）：修改模型的部件，观察输出如何变化。页面有十六个标签页，分为七组：**关闭组件**（关闭或缩放组件、逐个关闭头、替换数值）、**改写公式**（如果：改写公式、与原模型比较、扫描一个数、导出分析用结果）、**方向**（引导、寻找方向）、**读取内部**（贡献分解、事实记忆、归纳头、注意力汇聚、表示轨迹）、**输入**（输入重要性、位置、分词）、**输出**（抽样）和 **训练学生**（知识蒸馏）。每组有边框和小标题。在手机（窄窗口）上，分组变成 **分组** 菜单，只显示所选分组的标签页。
 
    **Switch off or scale parts**（关闭或缩放组件）
    - 在工具栏中选择点击时要乘的系数：**×0 (off)**、**×0.5**、**×2**、**×−1**，或在 **Factor**（数值）中输入 −5 到 5 之间的任意数。0 关闭部件，1 保持原样，0.5 减弱，2 增强，−1 反转方向。
@@ -489,12 +491,18 @@ git clone https://github.com/Daisuke-US/llm-visual-step-debugger.git llm-visual-
    - **三次运行中的答案** 比较 p(答案) 和第一名 token。如果隐藏第一个 token 后答案崩溃，说明模型依赖汇聚。隐藏只在本实验中使用；调试器始终运行正常的模型。
    - **第一个 token 的向量长度** 在每个块边界处把第一个 token 的向量与其他 token 的平均值比较。在许多模型中，它在中间的块会变长几十倍。
    - 本标签页没有 3D 视图。
+   **训练学生：知识蒸馏**
+   - 知识蒸馏第 1 级。输入提示（或选择示例）并按 **▶ 读取教师的预测**：已加载的模型（教师）运行一次提示，它下一个 token 概率最高的 K 个成为候选。其他标签页中关闭的组件和引导对教师无效，模型不会有任何改变。
+   - 两个学生不是模型，而是分数向量（每个候选一个 logit），代替真正蒸馏时要训练的小模型。两者从相同状态出发。**学生 A** 只学教师的第 1 名 token；**学生 B** 学教师认为每个候选有多大可能。按 **+1 次**、**+10 次**、**+100 次** 或 **▶ 自动** 来训练，按 **↺ 从头开始** 回到起点。条形显示候选内的教师、A 和 B（小字是教师在整个词表上的值，条形下方是候选外的份额）；折线显示温度 1 下的 KL(教师 ‖ 学生) 和各学生自己的损失。
+   - **逐词写完句子**：至少更新一次后，在 **下一个词** 中按 **加入学生 A 的第 1 名** 或 **用学生 B 抽签加入一个词**（按 B 的概率抽签）。这个词进入文本（对话模板时进入回答），并显示在绿色框 **蒸馏出的句子** 中，教师读取变长的文本，两个新学生重新开始。可以一直继续到句子结束；用 **↶ 退回一个词** 取消。
+   - 请看第一次更新：A 一开始更接近教师，随后几乎把一切都放到一个 token 上并离开教师，而 B 保留了第 2、第 3 名的信息。在 "The capital of France is Tokyo. The capital of France is" 中 GPT-2 的第 1 名是错的，A 只学到这个错误。
+   - **蒸馏温度 T** 只在 B 学习时使用，不是主页的生成温度。这里无论 T 是多少 B 最终都与教师一致，T 只改变中间的路径。学生只模仿这一个输入：本标签页不能说明它们在其他句子上的表现。
 7. **Logs**（日志）：应用的日志（见下一节）。
 8. **Settings**（设置）：
    - **Language**（语言）：界面语言（见 6-4）。
    - **Compute device**（计算设备）：选择模型的计算在哪里进行。
      - **CPU (JavaScript)** 是默认设置，其结果已与 PyTorch 核对一致。
-     - **GPU (WebGPU)** 通过浏览器使用显卡（NVIDIA、AMD、Intel 或 Apple）计算。长提示词和 `Generate all` 会快很多。单步执行、断点、Back、所有页面、关闭或缩放部件以及 steering 都和以前一样可用：GPU 一次算完整个 token，然后 Debugger 逐个显示运算，并显示整个 token 的时间（`GPU · 本 token 全部运算 … ms`），而不是每个运算的时间。GPT-2 small 和 SmolLM2 都能在 GPU 上运行；Experiment 页面的比较仍使用 CPU。更改会在下一次从 Home 开始的运行中生效。
+     - **GPU (WebGPU)** 通过浏览器使用显卡（NVIDIA、AMD、Intel 或 Apple）计算。长提示词和 `Generate all` 会快很多。单步执行、断点、Back、所有页面、关闭或缩放部件以及 steering 都和以前一样可用：GPU 一次算完整个 token，然后 Debugger 逐个显示运算，并显示整个 token 的时间（`GPU · 本 token 全部运算 … ms`），而不是每个运算的时间。GPT-2 small 和 SmolLM2 都能在 GPU 上运行；Experiment 页面中 **关闭或缩放组件** 和 **加入方向（引导）** 也使用 GPU（时间旁显示 `· GPU`；任务中 GPU 出错时以黄色显示 `· CPU（GPU 失败）`），其他实验仍用 CPU。更改会在下一次从 Home 开始的运行中生效。
      - 选择 GPU 时，每个页面的顶栏都会显示：蓝色的 `计算：GPU`；如果选了 GPU 却在用 CPU 计算（没有可用的 GPU、该模型暂不能在 GPU 上运行、或 GPU 出错）则显示为黄色。点击它会打开 Settings。
      - GPU 能否正常工作取决于显卡型号、驱动程序和浏览器（推荐 Chrome 或 Edge）。GPU 计算只在三种显卡（AMD Radeon 680M、NVIDIA GeForce GTX 1050 Ti、AMD Radeon 8060S）上测试过，其他显卡可能有问题。**比较 CPU 和 GPU** 会在两者上各算一次，并显示每个运算的最大差异：约 0.000001 是正常的舍入误差；超过 0.001 说明 GPU 没有正确计算，请切回 CPU。
    - **Where model files come from**（模型文件从哪里来）：对每个模型，显示它是从本地文件（`public/models`）、浏览器缓存还是 Hugging Face 读取的，以及完整的路径或 URL、大小和读取时间。点击窗口右上角显示来源的链接也会打开这个页面。
@@ -535,6 +543,7 @@ git clone https://github.com/Daisuke-US/llm-visual-step-debugger.git llm-visual-
 | “禁止运行脚本” | 在 PowerShell 中运行一次 `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`，然后重新打开 PowerShell（第 4 节） |
 | `npm run download-model` 失败 | 查看 `logs\download-model.log`。用第 5 节的方法 B 手动下载 |
 | 界面显示 `Could not load the model` | 确认 `public\models\gpt2\model.safetensors`（约 548 MB）或 `public\models\smollm2-135m-instruct\` 中的三个文件存在。也可以在 Home 页面用 `Load local .safetensors…` 直接选择文件 |
+| 界面显示 `已停止加载：文件未通过安全检查` | 文件已损坏、被替换，或不是官方模型。红框中显示原因。对于 `public\models` 中的文件，运行 `npm run download-model -- all --replace`；对于浏览器缓存，点击 `删除并重新获取` |
 | `Port 5173 is in use` | 之前启动的应用还在运行。在它的 PowerShell 窗口中按 `Ctrl + C`，或运行 `npm start -- --port 5174` |
 | 页面一片空白 | 在浏览器中按 `F12`，查看 Console 中的红色信息以及 Logs 页面 |
 | `npm install` 末尾出现 `npm warn install-scripts ... esbuild ... not yet covered by allowScripts` | 较新的 npm（v12 及以后）会阻止依赖库在安装时运行自己的程序，除非得到允许。esbuild（Vite 使用的转换工具）已在 `package.json` 的 `allowScripts` 中允许。更新到最新版本（第 6-3 节）后警告就会消失。如果更新依赖库后再次出现，请检查后用 `npm install-scripts approve esbuild` 允许 |
