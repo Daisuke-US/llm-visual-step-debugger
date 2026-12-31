@@ -5,7 +5,7 @@ name: CI
 # check instead of waiting forever for a check that never starts.
 #
 # What actually runs depends on the changed files:
-#   - only docs (paper/, docs/, private/ reports, top-level *.md such as README, TEAM, RELEASES, CHANGELOG, THIRD_PARTY_NOTICES,
+#   - only docs (paper/, docs/, private/ reports, test-reports/, top-level *.md such as README, TEAM, RELEASES, CHANGELOG, THIRD_PARTY_NOTICES,
 #     issue and pull request templates, .publicignore, .gitignore)
 #     -> nothing heavy, the check passes in a few seconds
 #   - files the app bundles into the in-app help (docs/WindowDetail*.md, docs/MANUAL*.md, docs/images/, LICENSE)
@@ -66,8 +66,8 @@ jobs:
               docs/WindowDetail*.md|docs/MANUAL*.md|docs/images/*|LICENSE) help=true ;;
               # Not read by the build or the tests (.publicignore only steers the public-repo export,
               # and CI always starts from a clean checkout, so .gitignore does not change what it builds).
-              # private/ holds reports kept only in this repository (never exported, never built).
-              paper/*|docs/*|private/*|.github/ISSUE_TEMPLATE/*|.github/*.md|.publicignore|.gitignore) ;;
+              # private/ and test-reports/ hold reports kept only in this repository (never exported, never built).
+              paper/*|docs/*|private/*|test-reports/*|.github/ISSUE_TEMPLATE/*|.github/*.md|.publicignore|.gitignore) ;;
               */*) code=true ;;
               *.md) ;;
               *) code=true ;;
@@ -105,7 +105,7 @@ jobs:
           path: |
             public/models/gpt2
             ~/.cache/huggingface
-          key: gpt2-small-v1
+          key: gpt2-small-${{ hashFiles('src/engine/modelManifest.json') }}
 
       - name: Download GPT-2 small weights
         run: npm run download-model
@@ -114,7 +114,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: public/models/smollm2-135m-instruct
-          key: smollm2-135m-instruct-v1
+          key: smollm2-135m-instruct-${{ hashFiles('src/engine/modelManifest.json') }}
 
       - name: Download SmolLM2-135M-Instruct weights, config and tokenizer
         run: npm run download-model -- smollm2-135m-instruct

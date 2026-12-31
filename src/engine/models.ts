@@ -1,5 +1,7 @@
 // The models the app can load. Each one is downloaded from Hugging Face (or read from public/models/<dir>/).
 
+import manifest from './modelManifest.json'
+import type { ManifestFile } from './integrity'
 import type { GenSettings } from './session'
 
 export type ModelId = 'gpt2' | 'smollm2-135m-instruct'
@@ -16,6 +18,8 @@ export interface ModelDef {
   name: string
   /** Hugging Face repository */
   repo: string
+  /** full commit hash of the repository version the app uses (never a branch name, whose content can change) */
+  revision: string
   /** folder under public/models/ */
   dir: string
   /** files to load; model.safetensors is always last */
@@ -29,8 +33,8 @@ export interface ModelDef {
   vocab: string
   download: string
   downloadMB: number
-  /** approximate size in bytes of each file on Hugging Face (for the download confirmation) */
-  fileBytes: Record<string, number>
+  /** size and SHA-256 of each file in that version (modelManifest.json, shared with scripts/download-model.mjs) */
+  published: Record<string, ManifestFile>
   /** how the model was trained: plain text continuation, or chat (instruction-tuned) */
   training: string
   /** tokens that end generation (the first one is shown as "end of turn" for chat models) */
@@ -41,23 +45,26 @@ export interface ModelDef {
   defaults: GenSettings
 }
 
+const published = (id: ModelId) => {
+  const { repo, revision, files } = manifest[id]
+  return { repo, revision, published: files as Record<string, ManifestFile> }
+}
+
 export const MODELS: Record<ModelId, ModelDef> = {
   gpt2: {
-    id: 'gpt2', name: 'GPT-2 small', repo: 'openai-community/gpt2', dir: 'gpt2',
+    id: 'gpt2', name: 'GPT-2 small', ...published('gpt2'), dir: 'gpt2',
     files: ['model.safetensors'],
     maker: 'OpenAI', year: 2019, params: '124.4M', blocks: '12 · 768 dims', heads: '12 (Q = K = V)', vocab: '50,257',
     download: '548 MB (F32)', downloadMB: 548,
-    fileBytes: { 'model.safetensors': 548_105_171 },
     training: 'text continuation',
     stopTokens: ['<|endoftext|>'],
     defaults: { maxNewTokens: 20, temperature: 0.8, topK: 40, topP: 0.95, repetitionPenalty: 1, seed: 42 },
   },
   'smollm2-135m-instruct': {
-    id: 'smollm2-135m-instruct', name: 'SmolLM2-135M-Instruct', repo: 'HuggingFaceTB/SmolLM2-135M-Instruct', dir: 'smollm2-135m-instruct',
+    id: 'smollm2-135m-instruct', name: 'SmolLM2-135M-Instruct', ...published('smollm2-135m-instruct'), dir: 'smollm2-135m-instruct',
     files: ['config.json', 'tokenizer.json', 'model.safetensors'],
     maker: 'Hugging Face', year: 2024, params: '134.5M', blocks: '30 · 576 dims', heads: '9 Q / 3 KV (GQA)', vocab: '49,152',
     download: '269 MB (BF16)', downloadMB: 269,
-    fileBytes: { 'config.json': 861, 'tokenizer.json': 2_104_556, 'model.safetensors': 269_060_552 },
     training: 'chat (SFT + DPO)',
     // generation_config.json: eos_token_id = 2 (<|im_end|>); <|endoftext|> (0) ends a document
     stopTokens: ['<|im_end|>', '<|endoftext|>'],
@@ -69,7 +76,9 @@ export const MODELS: Record<ModelId, ModelDef> = {
 
 export const MODEL_LIST: ModelDef[] = [MODELS.gpt2, MODELS['smollm2-135m-instruct']]
 
-export const hfUrl = (m: ModelDef, file: string) => `https://huggingface.co/${m.repo}/resolve/main/${file}`
+export const hfUrl = (m: ModelDef, file: string) => `https://huggingface.co/${m.repo}/resolve/${m.revision}/${file}`
+/** Where versions before v1.1 stored a file in the browser cache. Such a copy is still used when its fingerprint matches. */
+export const legacyHfUrl = (m: ModelDef, file: string) => `https://huggingface.co/${m.repo}/resolve/main/${file}`
 export const localUrl = (m: ModelDef, file: string) => `/models/${m.dir}/${file}`
 
 export function isModelId(s: string | null): s is ModelId {

@@ -2,6 +2,8 @@
 
 # LLM Visual Step Debugger
 
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25567082.svg)](https://doi.org/10.5281/zenodo.25567082)
+
 [English](README.md) · **Español** · [简体中文](README.zh-CN.md) · [日本語](README.ja.md)
 
 Mira cómo un modelo de lenguaje convierte un prompt en texto, **una operación cada vez**, como en un depurador de programas.
@@ -29,15 +31,19 @@ generación se detiene cuando el modelo escribe `<|im_end|>` al final de su resp
 
 **Cuentas oficiales** (solo estas las gestiona el autor): X [@LLMStepDebugger](https://x.com/LLMStepDebugger) · YouTube [@LLMStepDebugger](https://www.youtube.com/@LLMStepDebugger)
 
-![La vista dividida de la aplicación: cuatro páginas de una misma ejecución de GPT-2 en una sola ventana, en pausa mientras se calcula la palabra que sigue a «is». Arriba a la izquierda: el Depurador en el bloque 2, Proyección de subida del MLP. Arriba a la derecha: 3D · Red neuronal, con los pisos ya calculados iluminados. Abajo a la izquierda: 2D · Mapa de calor, qué tokens lee cada cabeza. Abajo a la derecha: Análisis · Logit lens, la mejor apuesta para el siguiente token después de cada bloque](docs/images/00-split-view.png)
+![La vista dividida con páginas 3D: GPT-2 acaba de elegir «Latin» como la palabra que sigue a «The word computer comes from the». Arriba a la izquierda: 3D · Espiral KV, la consulta comparada con cada clave en caché. Arriba a la derecha: 3D · Terraza de atención, todas las cabezas del bloque 3. Abajo a la izquierda: 2D · Arcos, adónde mira la cabeza 0 del bloque 11. Abajo a la derecha: el Depurador en el muestreo, con «Greek» y «Latin» casi empatados en un 44 % cada uno](docs/images/19-split-view-3d.png)
 
-<sub>La vista dividida de la aplicación: cuatro páginas de una misma ejecución de GPT-2 en una sola ventana, en pausa mientras se calcula la palabra que sigue a «is». Arriba a la izquierda: el Depurador en el bloque 2, Proyección de subida del MLP. Arriba a la derecha: 3D · Red neuronal, con los pisos ya calculados iluminados. Abajo a la izquierda: 2D · Mapa de calor, qué tokens lee cada cabeza. Abajo a la derecha: Análisis · Logit lens, la mejor apuesta para el siguiente token después de cada bloque</sub>
+<sub>La vista dividida con páginas 3D: GPT-2 acaba de elegir «Latin» como la palabra que sigue a «The word computer comes from the». Arriba a la izquierda: 3D · Espiral KV, la consulta comparada con cada clave en caché. Arriba a la derecha: 3D · Terraza de atención, todas las cabezas del bloque 3. Abajo a la izquierda: 2D · Arcos, adónde mira la cabeza 0 del bloque 11. Abajo a la derecha: el Depurador en el muestreo, con «Greek» y «Latin» casi empatados en un 44 % cada uno</sub>
 
 ![El Depurador: GPT-2 detenido en el Softmax del bloque 9, con el árbol de operaciones, las probabilidades de atención, el panel de inspección y los candidatos al siguiente token](docs/images/01-debugger.png)
 
 <sub>El Depurador: GPT-2 detenido en el Softmax del bloque 9, con el árbol de operaciones, las probabilidades de atención, el panel de inspección y los candidatos al siguiente token</sub>
 
 ## Capturas de pantalla
+
+![La vista dividida de la aplicación: cuatro páginas de una misma ejecución de GPT-2 en una sola ventana, en pausa mientras se calcula la palabra que sigue a «is». Arriba a la izquierda: el Depurador en el bloque 2, Proyección de subida del MLP. Arriba a la derecha: 3D · Red neuronal, con los pisos ya calculados iluminados. Abajo a la izquierda: 2D · Mapa de calor, qué tokens lee cada cabeza. Abajo a la derecha: Análisis · Logit lens, la mejor apuesta para el siguiente token después de cada bloque](docs/images/00-split-view.png)
+
+<sub>La vista dividida de la aplicación: cuatro páginas de una misma ejecución de GPT-2 en una sola ventana, en pausa mientras se calcula la palabra que sigue a «is». Arriba a la izquierda: el Depurador en el bloque 2, Proyección de subida del MLP. Arriba a la derecha: 3D · Red neuronal, con los pisos ya calculados iluminados. Abajo a la izquierda: 2D · Mapa de calor, qué tokens lee cada cabeza. Abajo a la derecha: Análisis · Logit lens, la mejor apuesta para el siguiente token después de cada bloque</sub>
 
 <table>
 <tr><td width="50%"><a href="docs/images/05-3d-attention-terrace.png"><img src="docs/images/05-3d-attention-terrace.png" alt="3D · Terraza de atención: todas las cabezas de un bloque a la vez; la altura de cada columna = cuánto lee cada cabeza cada token en caché"></a><br><sub>3D · Terraza de atención: todas las cabezas de un bloque a la vez; la altura de cada columna = cuánto lee cada cabeza cada token en caché</sub></td><td width="50%"><a href="docs/images/06-3d-kv-spiral.png"><img src="docs/images/06-3d-kv-spiral.png" alt="3D · Espiral KV: la consulta de una cabeza se compara con cada clave en caché y mezcla sus valores"></a><br><sub>3D · Espiral KV: la consulta de una cabeza se compara con cada clave en caché y mezcla sus valores</sub></td></tr>
@@ -78,7 +84,7 @@ Funciona en cualquier sistema operativo (Windows, macOS o Linux) en el que funci
 **Tarjeta gráfica (GPU), opcional**: la aplicación puede calcular con la tarjeta gráfica, pero no la necesita. La opción predeterminada es la CPU, cuyos resultados están comprobados con PyTorch. El modo GPU usa WebGPU en el navegador (se recomienda Chrome o Edge), funciona con las dos formas de ejecutar la aplicación y ejecuta tanto GPT-2 small como SmolLM2. Los prompts largos y `Generate all` van mucho más rápido, y la ejecución paso a paso funciona igual.
 
 - **Cómo activarla**: abre **Settings → Dispositivo de cálculo** y elige **GPU (WebGPU)**. La aplicación busca una tarjeta gráfica y muestra su nombre (**GPU encontrada: …**). El cambio se aplica a la siguiente ejecución que empieces desde Home, y mientras la GPU está elegida, la barra superior lo muestra en todas las páginas.
-- **Si no se puede usar ninguna GPU**: la página dice **GPU no disponible** y se usa la CPU. Si una ejecución en la GPU falla, la aplicación continúa en la CPU y muestra el error. Las comparaciones de la página Experimento y las ejecuciones con una fórmula editada siempre usan la CPU.
+- **Si no se puede usar ninguna GPU**: la página dice **GPU no disponible** y se usa la CPU. Si una ejecución en la GPU falla, la aplicación continúa en la CPU y muestra el error. En la página Experimento, **Desactivar o escalar partes** y **Sumar una dirección (steering)** también usan la GPU; los demás estudios y las ejecuciones con una fórmula editada siempre usan la CPU.
 - **Cómo comprobarla**: **Comparar CPU y GPU**, en la misma página, ejecuta el modelo una vez en cada una. Diferencias de unos 0,000001 son normales (la GPU suma en otro orden); por encima de 0,001, esa GPU no calcula bien y conviene volver a la CPU.
 
 El modo GPU solo se ha probado con los tres chips gráficos de abajo. En todos, los tokens generados en la GPU fueron los mismos que en la CPU. Otras tarjetas (NVIDIA, AMD, Intel o Apple) deberían funcionar si el navegador admite WebGPU, pero no se han probado y pueden dar errores: que no funcionen, que vayan lentas o que den valores incorrectos.
@@ -123,6 +129,8 @@ npm start                               # compila la app y abre http://localhost
 la primera vez que eliges un modelo y los guarda en la caché del navegador. También puedes cargar un archivo
 `model.safetensors` de GPT-2 o de SmolLM2 desde la página Home (la arquitectura se detecta por los nombres de los pesos).
 
+Los archivos del modelo se comprueban antes de usarlos: las descargas vienen de una versión fija de Hugging Face, el SHA-256 de cada archivo se compara con el publicado cada vez que se lee, y se rechaza un `.safetensors` con datos ocultos, incompletos o con valores NaN. Si abres un archivo tuyo, la aplicación avisa de que su origen es desconocido y pregunta antes de usarlo.
+
 Cambiar de modelo descarta la ejecución en curso y libera los pesos anteriores; solo hay un modelo en memoria a la vez (unos 0,5 GB).
 
 Para detenerla, pulsa Ctrl + C en la ventana de comandos y cierra también la pestaña de la aplicación (el modelo está en la memoria de la pestaña y no se libera hasta que la cierras).
@@ -150,9 +158,9 @@ Los modelos descargados en `public/models/` se conservan; no hace falta descarga
 | 3D | Dos vistas 3D de la caché KV, sincronizadas con el paso del depurador. **Attention terrace** (Terraza de atención): todas las cabezas a la vez, una fila por cabeza y una columna por token en caché; la altura de la columna es el peso de atención, con las baldosas K y V de la caché delante. **KV spiral** (Espiral KV): una cabeza paso a paso; la caché sube en espiral un escalón por token, la consulta se compara con cada clave (tubos según el peso) y los valores se mezclan en el vector de salida de la cabeza. Indicadores de la ventana de contexto (usado / máximo, ámbar desde el 80 %, rojo desde el 95 %), memoria KV, tiempo por token y lecturas de claves por token. Haz clic en una columna o baldosa y **Ver el cálculo** muestra paso a paso cómo salió su peso con los números de la ejecución: q·k, ÷ √d_k (la puntuación), exp, la suma de la fila y el peso, cada uno comparado con el valor del propio modelo. **Filter** (Filtro): toda la pasada de un token como una cafetera de goteo, una tela por bloque (flujo residual, token × dimensión); el siguiente token es una gota que cae en una taza con la respuesta hasta ahora; su recorrido es una línea amarilla que pasa, en cada bloque terminado, por el punto donde el nuevo token reaccionó más (el token que más leyó × la dimensión que el bloque más cambió), con rastros tenues de los últimos 3 tokens. Haz clic en la tela amarilla para ver las operaciones de ese bloque, o abre cualquier tela sola y en grande (**④ Una tela**). El Bloque n de la torre y el Bloque n de la Attention terrace son el mismo bloque: un clic salta de uno a otro. **Neural net** (Red neuronal): toda la red como una torre, un piso por bloque con las cabezas de atención, el flujo residual y todas las neuronas MLP del token más reciente, que se encienden al avanzar; haz clic en una neurona para dibujar sus conexiones más fuertes (peso × valor); fija neuronas para apagarlas (a 0 o a su media) y ver cómo cambian las probabilidades del siguiente token, o para comparar sus valores en dos prompts. Se fija en la propia torre: doble clic en una neurona, o el botón 📌 de su etiqueta, para fijarla o quitar el pin, y clic derecho para un menú. La tarjeta Neuronas más activas muestra las 5 primeras de un bloque con botones para fijar y Fijar las 3 primeras, y las ilumina en la torre (hasta 20 pines) |
 | Weights (Pesos) | Todos los tensores de parámetros (148 en GPT-2, 272 en SmolLM2): mapa de calor, zoom hasta valores sueltos, distribución y tabla de valores |
 | Analysis (Análisis) | Logit lens, todas las cabezas de atención de un bloque y las neuronas del MLP más activas |
-| Experiment (Experimento) | Catorce pestañas en cinco grupos (Apagar partes, Direcciones, Leer el interior, Entrada, Salida; en un teléfono, un menú de grupos). **Desactivar o escalar partes**: multiplica cabezas de atención, la atención completa de un bloque o su MLP por un factor (×0 = desactivar, ×0.5, ×2, ×−1, …) y compara con el modelo sin modificar: los dos textos, la probabilidad de cada token y los mejores candidatos. **Sumar una dirección (steering)**: suma la diferencia de dos prompts (por ejemplo Love − Hate) al flujo residual en un bloque y compara los textos con varias intensidades. **Encontrar una dirección**: construye esa dirección a partir de dos grupos de frases (por ejemplo positivas y negativas) y mira en qué bloque los separa mejor. Las dos ejecuciones se pueden recorrer paso a paso en el Depurador. Además, **Intercambiar valores (patching)** y seis estudios con vista 3D: **Atribución de logits**, **Cabezas de inducción**, **Importancia de la entrada**, **Trayectoria residual**, **Memoria de hechos**, **Posición** (ver abajo), además de **Apagar cada cabeza** (cada cabeza, atención y MLP apagados por turnos y ordenados, con una torre de cabezas en 3D) y **Sumidero de atención**, y dos pestañas sobre el texto que entra y sale: **Tokenización** y **Muestreo** (ver abajo). Todos los resultados se pueden guardar en CSV para Excel |
+| Experiment (Experimento) | Dieciséis pestañas en siete grupos (Apagar partes, Cambiar fórmulas, Direcciones, Leer el interior, Entrada, Salida, Entrenar un alumno; en un teléfono, un menú de grupos). **Desactivar o escalar partes**: multiplica cabezas de atención, la atención completa de un bloque o su MLP por un factor (×0 = desactivar, ×0.5, ×2, ×−1, …) y compara con el modelo sin modificar: los dos textos, la probabilidad de cada token y los mejores candidatos. **Sumar una dirección (steering)**: suma la diferencia de dos prompts (por ejemplo Love − Hate) al flujo residual en un bloque y compara los textos con varias intensidades. **Encontrar una dirección**: construye esa dirección a partir de dos grupos de frases (por ejemplo positivas y negativas) y mira en qué bloque los separa mejor. Las dos ejecuciones se pueden recorrer paso a paso en el Depurador. Además, **Intercambiar valores (patching)** y seis estudios con vista 3D: **Atribución de logits**, **Cabezas de inducción**, **Importancia de la entrada**, **Trayectoria residual**, **Memoria de hechos**, **Posición** (ver abajo), además de **Apagar cada cabeza** (cada cabeza, atención y MLP apagados por turnos y ordenados, con una torre de cabezas en 3D) y **Sumidero de atención**, y dos pestañas sobre el texto que entra y sale: **Tokenización** y **Muestreo**, y **Destilación**, donde dos alumnos diminutos aprenden la distribución del siguiente token del modelo (ver abajo). **¿Y si…? (fórmulas)**: cambia fórmulas del modelo como en el Depurador y compáralo con el modelo original sobre el mismo texto (KL, entropía, puesto, primera diferencia, el interior del modelo), haz un barrido de un número de una fórmula y exporta el resultado para análisis (JSON + CSV, claves en inglés, sin redondear). Todos los resultados se pueden guardar en CSV para Excel |
 | Logs (Registros) | El registro de la aplicación: filtrar, copiar, descargar y nivel de registro |
-| Settings (Ajustes) | Idioma de la pantalla; de dónde se leyó cada archivo del modelo (archivo local, caché del navegador o Hugging Face) con su ruta o URL completa; almacenamiento del navegador usado y botones para quitar un modelo de la caché del navegador o vaciarla |
+| Settings (Ajustes) | Idioma de la pantalla; de dónde se leyó cada archivo del modelo (archivo local, caché del navegador o Hugging Face) con su ruta o URL completa; el resultado de la comprobación de seguridad y el SHA-256 de cada archivo; almacenamiento del navegador usado y botones para quitar un modelo de la caché del navegador o vaciarla |
 
 ## Ajustes de generación
 
@@ -268,6 +276,13 @@ Otras seis pestañas ejecutan estudios de interpretabilidad muy conocidos con el
 - **Muestreo**: el mismo prompt generado muchas veces (una semilla por ejecución) con hasta tres ajustes de muestreo:
   cuántas veces sale cada primer token frente a su probabilidad, los textos distintos y distinct-2, un deslizador de
   temperatura y un árbol 3D de dónde se separan las ejecuciones.
+- **Destilación** (destilación de conocimiento, nivel 1): el modelo cargado es el maestro, leído una vez en un prompt;
+  sus K siguientes tokens más probables son los candidatos. El alumno A solo aprende el n.º 1 del maestro y el alumno B
+  toda su distribución dentro de los candidatos (temperatura de destilación T, distinta de la de generación). Actualízalos
+  1, 10 o 100 veces o en automático y mira las barras y las curvas de KL: A está más cerca al principio y luego lo apuesta
+  todo a un token, mientras que B conserva las demás opciones. Después añade
+  al texto la primera palabra de A o una sorteada con las probabilidades de B y sigue, palabra a palabra, hasta terminar la
+  frase. Los alumnos copian una entrada cada vez, no otras frases.
 
 Nada en estas pestañas cambia el modelo; los resultados se conservan mientras el modelo siga cargado.
 
@@ -286,6 +301,18 @@ Nada en estas pestañas cambia el modelo; los resultados se conservan mientras e
   primer token oculto para todas las cabezas, y se compara la probabilidad de la respuesta. Una tabla muestra cuánto
   más largo es el vector del primer token en cada bloque que el de los demás. Solo 2D.
 
+### Seguir un token y guardar un resultado para comparar
+
+- **Seguir un token**: en las comparaciones de «Desactivar o escalar partes» y de «Steering», pulsa ⌖ junto a un token
+  de la tabla del top 5, o escribe uno (`␣Tokyo` con su espacio inicial, o `#11790` por id). Una tabla muestra en cada
+  posición su probabilidad y su puesto en todo el vocabulario en las dos ejecuciones, aunque esté muy por debajo del
+  top 5 («<0.01%» no es cero; el puesto dice cuánto ha bajado). **Análisis → Logit lens** tiene la misma casilla:
+  muestra la probabilidad y el puesto del token en cada profundidad para la columna elegida, y su puesto en cada celda.
+- **Guardar este resultado** conserva una comparación en memoria (no se graba). El siguiente resultado muestra, para la
+  posición elegida, la probabilidad del mismo token en el resultado guardado y ahora, y el cambio en puntos; una marca
+  amarilla en las barras indica el valor guardado. Avisa si el texto de entrada es distinto y se suelta al cargar otro
+  modelo.
+
 ### Guardar resultados para Excel (CSV)
 
 En el extremo derecho de la fila de pestañas, **Guardar CSV** guarda el último resultado de la pestaña visible, y
@@ -296,7 +323,27 @@ y **[4] Dentro del modelo** (tablas largas, un valor por fila: por token, por ca
 para filtros y tablas dinámicas. **Guardar registro** guarda el registro de experimentos: una fila por ejecución
 terminada (fecha, modelo, experimento, prompt, cambio, ambas salidas, resultado principal), para comparar muchas
 ejecuciones en una sola hoja. Los archivos son UTF-8 con marca de orden de bytes, así que Excel abre bien los acentos;
-las probabilidades se escriben de 0 a 1.
+las probabilidades se escriben de 0 a 1, y el botón junto a **Copiar tabla**,
+**Copiar condiciones**, copia como texto las condiciones del resultado mostrado (una línea `key: value` por dato,
+claves en inglés: versión y commit, modelo, formato de entrada, dispositivo de cálculo, experimento, ajustes y lo que
+se cambió; desmarca **con el texto de entrada** para omitir el prompt). En la pestaña de steering la fila muestra
+también cuánto del resultado contiene el CSV (**Generados 5/5 · detallados 2/4**) con **Calcular el resto**.
+
+## Definiciones junto a los valores y modo grabación
+
+Un pequeño **ⓘ** junto a varios valores (respuesta recuperada, KL, logits, coseno, longitud del vector, peso de
+atención, aporte del valor, temperatura) muestra una definición de una línea; al hacer clic se abre la definición
+completa en la ayuda (especificación de pantallas 0-6). **Grabación** en la barra superior (o **Alt+R**) oculta los
+medidores de la máquina, la línea de versión y los textos grises de ayuda para clases y grabaciones; su menú ▾ también
+puede quitar los tooltips y mostrar más grandes los números principales. Los resultados y ajustes no cambian.
+
+## Condiciones de ejecución: qué difiere de los valores por defecto
+
+La barra superior siempre indica **Por defecto** o **Con cambios (N)** para el modelo cargado. Un clic muestra cada
+condición distinta (valor por defecto, valor actual y si afecta a todas las ejecuciones o solo a la página Experimento),
+y un botón las restablece todas. Si la aplicación arranca con ajustes restaurados de la última visita, un aviso breve lo
+dice. El prompt, el registro de experimentos, los otros modelos, los ajustes de pantalla y la elección de CPU / GPU no
+se cuentan ni se restablecen.
 
 ## Indicador de la ventana de contexto
 
@@ -319,7 +366,7 @@ otro comando de paso, Esc o A.
 
 En el Depurador, **✎ Editar fórmula** (a la derecha de la fórmula) permite reescribir una operación y ver cómo cambia el modelo: elige una variante (GELU → ReLU, sin residual, temperatura 2 en softmax, sin ÷√d, sin embedding de posición, etc.) o escribe tú el lado derecho, como `max(u, 0)` o `x + 0.5*m`. Las fórmulas se calculan valor a valor, así que la forma nunca cambia; solo pueden usar los nombres de las entradas de la operación, números, `+ - * / ^`, paréntesis y una lista fija de funciones. Otros caracteres no se pueden escribir y los errores se muestran con su posición antes de ejecutar nada (la app lee la fórmula por sí misma, no se ejecuta JavaScript). **Aplicar** vuelve a ejecutar el mismo prompt desde el primer token con la edición, en un bloque o en todos. El modelo sin editar se ejecuta al lado con los mismos tokens, así que cada operación se puede ver como Editado, Original o su Diferencia, la pila de llamadas marca hasta dónde llega el cambio y una banda muestra los dos textos generados. **↺ Volver a la fórmula original** lo deshace. Algunas variantes tienen deslizadores (posición × α, ÷ c en vez de ÷√d, α·x + β·F en las sumas residuales). Solo cambia el cálculo de esta ejecución, no los pesos: no es un modelo reentrenado con la nueva fórmula. Una ejecución editada muestra **✎ Fórmula editada** en la barra de estado inferior, siempre se calcula en la CPU (también con la GPU elegida) y la página Experimento mantiene las fórmulas originales. Hasta seis ediciones pueden estar activas a la vez (una edición de todos los bloques cuenta como una): la lista **Fórmulas modificadas** sobre el Depurador muestra cada una (operación, dónde, fórmula original → editada) con SÍ/NO, ✎ (cambiar la fórmula) y ✕ (quitarla). Una edición desactivada conserva su fórmula, así que vuelve sin escribirla de nuevo; los cambios se marcan *sin aplicar* hasta **▶ Aplicar y ejecutar desde el inicio**, y **↺ Desactivar todas y ejecutar** vuelve a las fórmulas originales. Una séptima edición, o una segunda edición de la misma operación en un lugar que se solapa (por ejemplo todos los bloques y el bloque 5), se rechaza con el motivo.
 
-**Nota:** un cambio solo tiene efecto cuando la ejecución vuelve a empezar desde el primer token: pulsa **▶ Aplicar y ejecutar desde el inicio** (o añade cambios con **＋ Solo aplicar** y luego ejecuta desde el principio). Editar una fórmula mientras avanzas paso a paso no cambia los tokens ya calculados ni el resto de la ejecución actual. Que un cambio tenga efecto a mitad de la ejecución, desde la próxima vez que el paso a paso llegue a esa operación, está previsto para la v1.1.
+**Dos formas de aplicar:** **▶ Aplicar y ejecutar desde el inicio** vuelve a ejecutar el mismo prompt desde el primer token con las ediciones. **▶ Aplicar desde aquí** sigue con la ejecución que estás recorriendo: cada operación que se calcule desde entonces usa las fórmulas nuevas (una operación ya pasada en este token las usa desde el siguiente token). Los pasos ya calculados, y las claves y valores guardados de los tokens anteriores, conservan las fórmulas con que se calcularon, así que el resultado puede diferir de una ejecución desde el inicio; la lista indica desde qué token y operación se aplica cada cambio. En la GPU, el token que se está calculando conserva los resultados de la GPU y el cambio empieza en el siguiente token, en la CPU.
 
 ![Seis cambios activos a la vez: la lista de fórmulas modificadas muestra 6 / 6 ON en dos columnas, con los dos textos generados (modificado y original) debajo de ella](docs/images/18-debugger-formula-six.png)
 
@@ -361,7 +408,7 @@ En la página Weights, **Follow debugger** (Seguir al depurador, activado por de
 
 ## Cómo funciona
 
-- `src/engine/models.ts` enumera los modelos; `src/engine/weights.ts` lee sus archivos (archivo local → caché del navegador → Hugging Face).
+- `src/engine/models.ts` enumera los modelos; `src/engine/weights.ts` lee sus archivos (archivo local → caché del navegador → Hugging Face). `src/engine/integrity.ts` los comprueba con `src/engine/modelManifest.json`.
 - `src/engine/tokenizer.ts` cambia el tokenizador con el modelo: el BPE a nivel de bytes de GPT-2 (con `js-tiktoken`), o
   `src/engine/bpe.ts`, que lee el `tokenizer.json` de SmolLM2 (los dígitos se separan uno a uno y luego BPE a nivel de bytes).
 - `src/engine/model.ts` tiene las matemáticas comunes y el paso hacia delante de GPT-2; `src/engine/llama.ts`, el de SmolLM2. Los dos son generadores que se detienen después de cada operación.
@@ -401,7 +448,7 @@ GitHub Actions ejecuta esta comprobación con los pesos reales de GPT-2 en cada 
 ## Sobre este proyecto
 
 Es un proyecto personal, hecho para entender lo básico de cómo funciona un LLM por dentro.
-Como es un proyecto personal, no acepto pull requests. Avisa de errores o sugerencias abriendo un issue (las respuestas pueden tardar). Si quieres modificarla, puedes hacer un fork según la [PolyForm Noncommercial License 1.0.0](LICENSE) (solo para fines no comerciales).
+Como es un proyecto personal, no acepto pull requests. Las preguntas, las ideas y las experiencias de uso son bienvenidas en [Discussions](https://github.com/Daisuke-US/llm-visual-step-debugger/discussions). Para avisar de errores o pedir funciones, abre un issue. Las respuestas pueden tardar. Si quieres modificarla, puedes hacer un fork según la [PolyForm Noncommercial License 1.0.0](LICENSE) (solo para fines no comerciales).
 
 Es un proyecto completamente personal. No está afiliado a ninguna empresa ni organización, incluida la empresa donde trabaja el autor, ni cuenta con su aval, ni se hace por encargo de ellas.
 
@@ -414,6 +461,7 @@ Si usas esta herramienta en una clase, un curso, un colegio, una universidad o u
 Si usas esta herramienta en docencia o investigación, o escribes sobre cómo se construyó, cita el artículo
 [Building an LLM Visual Step Debugger without ML Expertise: A Case Report on Organizing and Running a Multi-Vendor Team of AI Agents](paper/building-an-llm-visual-step-debugger-with-claude-and-codex.md) (en inglés, Version 1.0, 2026-12-23, [PDF](paper/building-an-llm-visual-step-debugger-with-claude-and-codex.pdf), DOI [10.5281/zenodo.25491369](https://doi.org/10.5281/zenodo.25491369)).
 El botón **Cite this repository**, a la derecha de la página del repositorio, da la misma referencia en APA y BibTeX.
+Si también quieres citar el propio software, usa su DOI [10.5281/zenodo.25567082](https://doi.org/10.5281/zenodo.25567082) (todas las versiones; Zenodo asigna además un DOI a cada versión).
 
 ```bibtex
 @techreport{daisuke2026stepdebugger,

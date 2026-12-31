@@ -1,13 +1,16 @@
 import { lazy, Suspense, type ReactNode, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
-import { downloadPlan, loadExtras, loadModel, parseSafetensors, type DownloadPlan, type Weights } from '../engine/weights'
+import { clearModelCache, downloadPlan, loadModel, loadPickedFile, type LoadedModel, type DownloadPlan, type Weights } from '../engine/weights'
 import { MODELS, MODEL_LIST, migrateModelId, type ModelDef, type ModelId } from '../engine/models'
 import { GPT2_TOKENIZER, setTokenizer, tokenizerFromJson } from '../engine/tokenizer'
 import { Session, opIndex, type Baseline, type BpKey, type GenSettings } from '../engine/session'
 import { Ablation } from '../engine/ablation'
-import type { OpKind, Patch, Steer } from '../engine/model'
-import { entriesApplied, entryEdits, type EditEntry } from '../engine/formulaOps'
+import { ARCHS, type OpKind, type Patch, type Steer } from '../engine/model'
+import { entriesApplied, entryEdits, firstBlock, type EditEntry } from '../engine/formulaOps'
 import type { FxControl } from './FormulaEdit'
 import { ExperimentStore } from './experiment'
+import { syncModel } from './track'
+import { RecSwitch, recClass, useRec, useRecKey, useTooltipSuppression } from './recMode'
+import { useHelpTarget, type HelpTarget } from './help/helpLink'
 import { ExperimentView } from './ExperimentView'
 import type { TokenRole } from '../engine/chat'
 import { Home } from './Home'
@@ -17,15 +20,19 @@ import { WeightsView } from './WeightsView'
 import { AnalysisView } from './AnalysisView'
 import { LogsView } from './LogsView'
 import { SettingsView } from './SettingsView'
-import { sourceStore } from '../engine/sources'
-import { localTime } from '../log'
 import { log } from '../log'
 import { useStepKeys } from './stepKeys'
 import { DebugBar, DebugStatus } from './DebugBar'
 import { LangSwitch } from './LangSwitch'
 import { PerfMeter, PerfDrawer } from './PerfMonitor'
 import { ContextGauge, type Draft } from './ContextGauge'
+import { ConditionsChip, ConditionsDialog, RestoredNotice } from './ConditionsPanel'
+import { listChanges } from './changes'
+import { defaultChat, readChat, readSettings, savedStore, writeChat, writeSettings } from './saved'
 import { DownloadConfirm } from './DownloadConfirm'
+import { sourceStore } from '../engine/sources'
+import { UnregisteredConfirm } from './Safety'
+import { ModelSafetyError, type FileCheck } from '../engine/integrity'
 import { useLang, useT } from './i18n'
 import { createPortal } from 'react-dom'
 import { canPopOut, isPoppable, popouts, usePopoutDoc, usePopouts, POPPABLE, type PopPage, type Popout } from './popout'
@@ -57,9 +64,19 @@ export interface LoadState {
   error: string
   /** set while the user is asked whether to download the model's files from Hugging Face */
   confirm: DownloadPlan | null
-  /** the user said no to the download: nothing is loaded until they ask again */
-  declined: boolean
+  /** the user said no to the download, or to an unregistered file: nothing is loaded until they ask again */
+  declined: false | 'download' | 'unregistered'
+  /** safety check results of the loaded model's files */
+  checks: FileCheck[]
+  /** set when a file did not pass the safety checks (instead of `error`) */
+  blocked: ModelSafetyError | null
+  /** a loaded but unregistered model, while the user is asked whether to use it */
+  unsure: LoadedModel | null
 }
+
+/** Nothing loaded, nothing to ask, nothing to report: the start of every load. */
+const FRESH: Omit<LoadState, 'model' | 'loading' | 'phase'> = { weights: null, source: '', loaded: 0, total: 0, error: '', confirm: null, declined: false, checks: [], blocked: null, unsure: null }
+const failure = (e: unknown) => (e instanceof ModelSafetyError ? { blocked: e } : { error: String(e) })
 
 const noop = () => () => {}
 export function useSession(s: Session | null) {
@@ -84,7 +101,7 @@ export function App() {
     log.debug('ui', `Machine monitor ${o ? 'closed' : 'opened'}`)
     return !o
   }), [])
-  const [load, setLoad] = useState<LoadState>(() => ({ model: savedModel(), weights: null, loading: false, loaded: 0, total: 0, phase: '', source: '', error: '', confirm: null, declined: false }))
+  const [load, setLoad] = useState<LoadState>(() => ({ model: savedModel(), ...FRESH, loading: false, phase: '' }))
   const [session, setSession] = useState<Session | null>(null)
   /** the run Home would start (for the context gauge preview) */
   const [draft, setDraft] = useState<Draft | null>(null)
@@ -99,6 +116,8 @@ export function App() {
   useEffect(() => { releaseGpuWeights(load.weights) }, [load.weights])
   // Experiment page state (parts switched off, last comparison) for the loaded model
   const experiment = useMemo(() => (load.weights ? new ExperimentStore(load.weights, load.model.id) : null), [load.weights]) // eslint-disable-line react-hooks/exhaustive-deps
+  // the tracked token and the held comparison belong to one model (CR010, CR012)
+  useEffect(() => { if (load.weights) syncModel(load.model.id) }, [load.weights]) // eslint-disable-line react-hooks/exhaustive-deps
   useSyncExternalStore(experiment ? experiment.subscribe : noop, experiment ? experiment.getVersion : () => 0)
   // a replaced run must not keep auto-stepping in the background
   useEffect(() => () => session?.dispose(), [session])
@@ -117,6 +136,15 @@ export function App() {
     setHelpOpen(o => { const next = open ?? !o; if (next !== o) log.debug('ui', `Help: ${next ? 'open' : 'closed'}`); return next })
     setHelpFocus(n => n + 1)
   }, [])
+  // recording mode (CR011): Alt+R, classes on the root, tooltips suppressed while it is on
+  const rec = useRec()
+  useRecKey(window)
+  useTooltipSuppression(document, rec.on && rec.noTips)
+  // an ⓘ next to a value opens the help at its definition (CR007)
+  const helpTarget = useHelpTarget()
+  const [helpAt, setHelpAt] = useState<HelpTarget | null>(null)
+  useEffect(() => { if (helpTarget) { setHelpAt(helpTarget); setHelpOpen(true) } }, [helpTarget])
+  useEffect(() => { if (!helpOpen) setHelpAt(null) }, [helpOpen])
   useEffect(() => {
     // F1 opens or closes the help; Ctrl+K (⌘K) opens it with the search box focused
     const onKey = (e: KeyboardEvent) => {
@@ -127,10 +155,24 @@ export function App() {
     return () => window.removeEventListener('keydown', onKey)
   }, [toggleHelp])
 
+  /** Start using a loaded model. */
+  const useModel = useCallback((m: LoadedModel) => {
+    setTokenizer(m.tokenizerJson ? tokenizerFromJson(m.def.id, m.tokenizerJson, m.def.stopTokens) : GPT2_TOKENIZER)
+    setWeightFocus(defaultFocus(m.weights))
+    setLoad(l => ({ ...l, model: m.def, weights: m.weights, loading: false, source: m.source, checks: m.checks, unsure: null }))
+  }, [])
+
+  /** Use a loaded model at once if every file is registered; otherwise ask first. */
+  const offerModel = useCallback((m: LoadedModel) => {
+    // the development switch is a deliberate choice already
+    if (m.checks.some(c => c.status === 'unregistered' && c.reason !== 'dev')) setLoad(l => ({ ...l, loading: false, unsure: m }))
+    else useModel(m)
+  }, [useModel])
+
   /** Load a model. Files that would come from Hugging Face are downloaded only after the user agrees (`confirmed`). */
   const startLoad = useCallback(async (def: ModelDef, confirmed = false) => {
     const id = ++loadId.current
-    setLoad(l => ({ ...l, model: def, weights: null, source: '', loading: true, loaded: 0, total: 0, phase: 'Loading ' + def.name, error: '', confirm: null, declined: false }))
+    setLoad(l => ({ ...l, ...FRESH, model: def, loading: true, phase: 'Loading ' + def.name }))
     try {
       if (!confirmed) {
         const plan = await downloadPlan(def)
@@ -146,15 +188,13 @@ export function App() {
         if (id === loadId.current && (now - last > 100 || loaded === total)) { last = now; setLoad(l => ({ ...l, loaded, total, phase })) }
       })
       if (id !== loadId.current) return
-      setTokenizer(m.tokenizerJson ? tokenizerFromJson(def.id, m.tokenizerJson, def.stopTokens) : GPT2_TOKENIZER)
-      setWeightFocus(defaultFocus(m.weights))
-      setLoad(l => ({ ...l, weights: m.weights, source: m.source, loading: false }))
+      offerModel(m)
     } catch (e) {
       if (id !== loadId.current) return
       log.error('weights', `${def.name} could not be loaded`, e)
-      setLoad(l => ({ ...l, loading: false, error: String(e) }))
+      setLoad(l => ({ ...l, loading: false, ...failure(e) }))
     }
-  }, [])
+  }, [offerModel])
 
   useEffect(() => { startLoad(load.model) }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -171,26 +211,24 @@ export function App() {
   const loadLocalFile = useCallback(async (f: File) => {
     const id = ++loadId.current
     log.info('weights', `Loading local file chosen by user: ${f.name}`, { bytes: f.size })
-    setLoad(l => ({ ...l, weights: null, loading: true, phase: 'Reading ' + f.name, loaded: 0, total: f.size, error: '', confirm: null, declined: false }))
+    setLoad(l => ({ ...l, ...FRESH, loading: true, phase: 'Reading ' + f.name, total: f.size }))
     setSession(null)
     try {
-      const buf = await f.arrayBuffer()
-      let w = parseSafetensors(buf)
-      const def = w.config.arch === 'llama' ? MODELS['smollm2-135m-instruct'] : MODELS.gpt2
-      // Llama files carry no tokenizer or head counts: take them from SmolLM2-Instruct's config.json and tokenizer.json
-      const extras = def.id === 'gpt2' ? {} : await loadExtras(def)
-      if (extras.hf) w = parseSafetensors(buf, extras.hf)
+      const m = await loadPickedFile(f)
       if (id !== loadId.current) return
-      sourceStore.record({ model: def.id, file: 'model.safetensors', kind: 'picked', url: f.name, bytes: f.size, time: localTime(), ms: 0 })
-      setTokenizer(extras.tokenizerJson ? tokenizerFromJson(def.id, extras.tokenizerJson, def.stopTokens) : GPT2_TOKENIZER)
-      setWeightFocus(defaultFocus(w))
-      setLoad(l => ({ ...l, model: def, weights: w, loading: false, source: f.name, loaded: f.size }))
+      offerModel(m)
     } catch (e) {
       if (id !== loadId.current) return
       log.error('weights', `Could not read ${f.name}`, e)
-      setLoad(l => ({ ...l, loading: false, error: String(e) }))
+      setLoad(l => ({ ...l, loading: false, ...failure(e) }))
     }
-  }, [])
+  }, [offerModel])
+
+  /** Delete the browser's copy of the current model and load it again (asks before downloading). */
+  const reloadFresh = useCallback(async () => {
+    await clearModelCache(load.model)
+    startLoad(load.model)
+  }, [load.model, startLoad])
 
   const start = useCallback((tokens: number[], settings: GenSettings, mode: 'step' | 'continue' | 'all', roles: TokenRole[] | null) => {
     if (!load.weights) return
@@ -233,7 +271,7 @@ export function App() {
     const arch = session.model.arch
     const edits = entryEdits(list, arch.id, session.model.cfg)
     const nLayer = session.model.cfg.nLayer
-    const first = edits.map(e => ({ layer: e.layer === 'all' ? 0 : e.layer, kind: e.kind }))
+    const first = edits.map(e => ({ layer: firstBlock(e.layer), kind: e.kind }))
       .sort((a, b) => opIndex(nLayer, a.layer, a.kind, arch) - opIndex(nLayer, b.layer, b.kind, arch))[0]
     const stop = at ?? first ?? { layer: -1, kind: 'embed' as OpKind }
     const s = new Session(load.weights, session.prompt, session.settings, session.breakpoints, session.promptRoles,
@@ -241,7 +279,61 @@ export function App() {
     setSession(s)
     s.runTo(stop.layer, stop.kind)
   }, [load.weights, session])
-  const fx = useMemo<FxControl>(() => ({ entries: fxEntries, setEntries: setFxEntries, run: runEdits, nextId: () => ++fxId.current }), [fxEntries, runEdits])
+  /** the switched-on entries of `list` take effect in this run from the next computed op (no new run) */
+  const applyNow = useCallback((list: EditEntry[]) => {
+    if (!session?.canApplyNow) return
+    setFxEntries(list)
+    void session.applyEdits(entryEdits(list, session.model.arch.id, session.model.cfg))
+  }, [session])
+  const fx = useMemo<FxControl>(() => ({ entries: fxEntries, setEntries: setFxEntries, run: runEdits, applyNow, nextId: () => ++fxId.current }), [fxEntries, runEdits, applyNow])
+  /** From the Experiment page's What if tab: step through its prompt with its list of edits (it becomes the Debugger's list). */
+  const openWithEdits = useCallback((tokens: number[], settings: GenSettings, roles: TokenRole[] | null, list: EditEntry[]) => {
+    if (!load.weights) return
+    const own = list.map(e => ({ ...e, id: ++fxId.current }))
+    const cfg = load.weights.config
+    const edits = entryEdits(own, cfg.arch, cfg)
+    const arch = ARCHS[cfg.arch]
+    const first = edits.map(e => ({ layer: firstBlock(e.layer), kind: e.kind }))
+      .sort((a, b) => opIndex(cfg.nLayer, a.layer, a.kind, arch) - opIndex(cfg.nLayer, b.layer, b.kind, arch))[0] ?? { layer: -1, kind: 'embed' as OpKind }
+    const s = new Session(load.weights, tokens, settings, session?.breakpoints, roles, { ablation: Ablation.none, edits, device: deviceStore.choice() })
+    setFxEntries(own)
+    setSession(s)
+    setPage('debugger')
+    s.runTo(first.layer, first.kind)
+  }, [load.weights, session])
+  const wiFx = useMemo(() => ({ entries: fxEntries, open: openWithEdits }), [fxEntries, openWithEdits])
+
+  /** What differs from the model's defaults (CR021): counted in the top bar, listed and reset in its dialog. */
+  const savedVersion = useSyncExternalStore(savedStore.subscribe, savedStore.version)
+  const expVersion = experiment?.getVersion()
+  const changes = useMemo(() => (experiment ? listChanges(t, {
+    model: load.model, config: experiment.weights.config, settings: readSettings(load.model), chat: readChat(load.model),
+    ablation: experiment.ablation, opts: experiment.opts, steerDir: experiment.steerDir, trajDir: experiment.trajDir, formulas: fxEntries,
+  }) : []), [t, load.model, experiment, savedVersion, expVersion, fxEntries]) // eslint-disable-line react-hooks/exhaustive-deps
+  const [changesOpen, setChangesOpen] = useState(false)
+  /** part of the key of Home and Experiment, which read the saved settings when they open: a reset opens them anew */
+  const [resets, setResets] = useState(0)
+  const resetConditions = useCallback(() => {
+    log.info('settings', `Conditions of ${load.model.name} reset to the defaults`, { changed: changes.map(c => c.id) })
+    writeSettings(load.model, load.model.defaults)
+    if (load.model.chat) writeChat(load.model, defaultChat(load.model))
+    experiment?.resetConditions()
+    setFxEntries(list => list.map(e => ({ ...e, on: false })))
+    setResets(n => n + 1)
+  }, [load.model, experiment, changes])
+  // At start-up, say once when the settings restored from the last visit are not the defaults. They are read before
+  // the page is used, so a setting changed while the model was still loading is not called restored.
+  const [atStart] = useState(() => new Map(MODEL_LIST.map(m => [m.id, { settings: readSettings(m), chat: readChat(m) }])))
+  const [restored, setRestored] = useState(0)
+  const startSeen = useRef(false)
+  useEffect(() => {
+    if (!experiment || startSeen.current) return
+    startSeen.current = true
+    setRestored(listChanges(t, {
+      model: load.model, config: experiment.weights.config, ...atStart.get(load.model.id)!,
+      ablation: experiment.ablation, opts: experiment.opts, steerDir: null, trajDir: null, formulas: [],
+    }).length)
+  }, [experiment]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // a linked cell is selected when the Weights page opens (null: the top-left one)
   const [weightCell, setWeightCell] = useState<{ r: number; c: number } | null>(null)
@@ -258,7 +350,7 @@ export function App() {
       case 'kv3d': return <Suspense fallback={<div className="empty">{t.app.loading3d}</div>}><KvCache3DView key="3d" dim="3d" session={session} onOpenDebugger={() => setPage('debugger')} openNetwork={() => setPage('network')} openWeight={openWeight} /></Suspense>
       case 'attn2d': return <Suspense fallback={<div className="empty">{t.app.loading2d}</div>}><KvCache3DView key="2d" dim="2d" session={session} onOpenDebugger={() => setPage('debugger')} openNetwork={() => setPage('network')} /></Suspense>
       case 'weights': return <WeightsView weights={w} focus={focus} setFocus={setFocus} session={session} cell={setFocus === setWeightFocus ? weightCell : null} />
-      case 'analysis': return <AnalysisView session={session} openNetwork={() => setPage('network')} />
+      case 'analysis': return <AnalysisView session={session} modelId={load.model.id} openNetwork={() => setPage('network')} />
       default: return null
     }
   }
@@ -270,7 +362,7 @@ export function App() {
   const popped = new Set(pops.map(p => p.page))
   const compute = computeLabel(t, w, session)
   return (
-    <div className={'app' + (session?.autoStep ? ' auto' : '')}>
+    <div className={'app' + (session?.autoStep ? ' auto' : '') + recClass(rec)}>
       <header className="top">
         <span className="brand">LLM Visual Step Debugger</span>
         <nav>
@@ -285,9 +377,11 @@ export function App() {
         <LayoutSwitch enabled={isPoppable(page)} />
         <div className="rt">
           {w
-            ? <span className="st" title={`${load.model.name} · ${t.app.params((w.totalParams() / 1e6).toFixed(1))} · ${t.engine(load.source)}`}><span className="dot" />{load.model.name} · {t.app.params((w.totalParams() / 1e6).toFixed(1))} · <button className="lnk" title={t.app.showPaths} onClick={() => setPage('settings')}>{t.engine(load.source)}</button></span>
+            ? <span className="st" title={`${load.model.name} · ${t.app.params((w.totalParams() / 1e6).toFixed(1))} · ${t.engine(load.source)}`}><span className="dot" /><span className="mdl">{load.model.name}</span><span className="more">&nbsp;· {t.app.params((w.totalParams() / 1e6).toFixed(1))} · <button className="lnk" title={t.app.showPaths} onClick={() => setPage('settings')}>{t.engine(load.source)}</button></span></span>
             : <span className="st">{load.loading ? t.app.loading(load.model.name) : t.app.notLoaded}</span>}
-          <button className={'cpu ' + compute.cls} title={compute.title} onClick={() => setPage('settings')}>{compute.text}</button>
+          {w && <ConditionsChip count={changes.length} onOpen={() => { setRestored(0); setChangesOpen(true) }} />}
+          <button className={'cpu ' + compute.cls} title={compute.title} onClick={() => setPage('settings')}><span className="full">{compute.text}</span>{!compute.cls && <span className="short">CPU</span>}</button>
+          <RecSwitch />
           <LangSwitch />
           <button className={'helpbtn' + (helpOpen ? ' on' : '')} title={t.help.buttonTitle} aria-label={t.help.button} aria-expanded={helpOpen} onClick={() => toggleHelp()}>
             <span className="q" aria-hidden="true">?</span><span className="w">{t.help.button}</span>
@@ -310,19 +404,24 @@ export function App() {
               {extraPanes.map((pp, i) => <SplitPane key={i} index={i} page={pp} initialFocus={weightFocus} view={view} onPopOut={canPopOut() ? () => popOut(pp) : null} />)}
             </div>
           )}
-            {page === 'home' && <Home key={load.model.id} load={load} onRetry={() => startLoad(load.model)} onStart={start} session={session} models={MODEL_LIST} onPickModel={pickModel} onLocalFile={loadLocalFile} onDraft={setDraft}
+            {page === 'home' && <Home key={`${load.model.id}:${resets}`} load={load} onRetry={() => startLoad(load.model)} onReloadFresh={reloadFresh} onStart={start} session={session} models={MODEL_LIST} onPickModel={pickModel} onLocalFile={loadLocalFile} onDraft={setDraft}
             ablation={experiment?.ablation ?? Ablation.none} onEditAblation={() => setPage('experiment')} onClearAblation={() => experiment?.setAblation(Ablation.none)} />}
           {!splitOn && page !== 'home' && page !== 'experiment' && page !== 'settings' && view(page, weightFocus, setWeightFocus)}
-          {page === 'experiment' && w && experiment && <ExperimentView store={experiment} model={load.model} onOpenDebugger={startExperiment} edited={!!session?.edits.length} />}
+          {page === 'experiment' && w && experiment && <ExperimentView key={resets} store={experiment} model={load.model} onOpenDebugger={startExperiment} edited={!!session?.edits.length} fx={wiFx} />}
           {page === 'settings' && <SettingsView currentModel={load.model.id} loaded={!!w} weights={w} />}
         </main>
         {perfOpen && <PerfDrawer onClose={togglePerf} weights={w} session={session} />}
       </div>
-      {helpOpen && <Suspense fallback={null}><HelpPanel page={page} focusKey={helpFocus} onClose={() => toggleHelp(false)} /></Suspense>}
-      <DebugStatus session={session} onOpenDebugger={() => setPage('debugger')} pendingEdits={session && !entriesApplied(fxEntries, session.edits) ? fxEntries.filter(e => e.on).length || -1 : 0} />
+      {helpOpen && <Suspense fallback={null}><HelpPanel page={page} focusKey={helpFocus} target={helpAt} onClose={() => toggleHelp(false)} /></Suspense>}
+      <DebugStatus session={session} page={page} onOpenDebugger={() => setPage('debugger')} pendingEdits={session && !entriesApplied(fxEntries, session.edits) ? fxEntries.filter(e => e.on).length || -1 : 0} />
+      {load.unsure && <UnregisteredConfirm model={load.unsure}
+        onUse={() => { log.warn('weights', `Unregistered model used at the user's request: ${load.unsure!.source}`); useModel(load.unsure!) }}
+        onCancel={() => { log.info('weights', `Unregistered model not used: ${load.unsure!.source}`); sourceStore.clear(load.unsure!.def.id); setLoad(l => ({ ...l, ...FRESH, declined: 'unregistered' })) }} />}
       {load.confirm && <DownloadConfirm model={load.model} plan={load.confirm}
         onYes={() => { log.info('weights', `Download of ${load.model.name} accepted`); startLoad(load.model, true) }}
-        onNo={() => { log.info('weights', `Download of ${load.model.name} declined`); setLoad(l => ({ ...l, confirm: null, declined: true })) }} />}
+        onNo={() => { log.info('weights', `Download of ${load.model.name} declined`); setLoad(l => ({ ...l, confirm: null, declined: 'download' })) }} />}
+      {changesOpen && w && <ConditionsDialog changes={changes} model={load.model.name} compute={compute.text} onReset={resetConditions} onClose={() => setChangesOpen(false)} />}
+      {restored > 0 && changes.length > 0 && !changesOpen && <RestoredNotice count={restored} onDetails={() => { setRestored(0); setChangesOpen(true) }} onClose={() => setRestored(0)} />}
       {popBlocked && (
         <div className="popwarn" role="alert">
           <span>{t.pop.blocked} {t.pop.orSplit}</span>
@@ -356,9 +455,12 @@ function PopoutPage({ pop, load, session, initialFocus, view, toMain }: PopProps
   const name = t.app.pages[pop.page]
   usePopoutDoc(pop, `${name} · LLM Visual Step Debugger`, document.documentElement.lang || lang)
   useStepKeys(session, STEP_PAGES.includes(pop.page), `${pop.page} (pop-out)`, pop.win)
+  const rec = useRec()
+  useRecKey(pop.win)
+  useTooltipSuppression(pop.win.document, rec.on && rec.noTips)
   const w = load.weights
   return (
-    <div className={'app popout' + (session?.autoStep ? ' auto' : '')}>
+    <div className={'app popout' + (session?.autoStep ? ' auto' : '') + recClass(rec)}>
       <header className="top">
         <span className="brand">{name}</span>
         <div className="rt">
@@ -370,7 +472,7 @@ function PopoutPage({ pop, load, session, initialFocus, view, toMain }: PopProps
       <main className="page">
         {w || pop.page === 'logs' ? view(pop.page, focus, setFocus) : <div className="empty">{load.loading ? t.app.loading(load.model.name) : t.app.notLoaded}</div>}
       </main>
-      <DebugStatus session={session} onOpenDebugger={() => toMain('debugger')} />
+      <DebugStatus session={session} page={pop.page} onOpenDebugger={() => toMain('debugger')} />
     </div>
   )
 }

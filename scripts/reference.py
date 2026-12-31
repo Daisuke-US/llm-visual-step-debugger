@@ -23,6 +23,10 @@ out_dir = os.path.join(root, "tests", "fixtures")
 os.makedirs(out_dir, exist_ok=True)
 torch.manual_seed(0)
 
+# The same pinned version of each Hugging Face repository as the app
+with open(os.path.join(root, "src", "engine", "modelManifest.json")) as f:
+    REVISION = json.load(f)["gpt2" if args.model == "gpt2" else "smollm2-135m-instruct"]["revision"]
+
 # Strings whose token ids are checked against the Hugging Face tokenizer (SmolLM2 only)
 TOKENIZER_CASES = [
     "The cat sat on the mat. It was",
@@ -62,7 +66,7 @@ if args.model == "gpt2":
         save_file(sd, os.path.join(out_dir, "model.safetensors"))
         weights = "tests/fixtures/model.safetensors"
     else:
-        model = GPT2LMHeadModel.from_pretrained("openai-community/gpt2", attn_implementation="eager").eval()
+        model = GPT2LMHeadModel.from_pretrained("openai-community/gpt2", revision=REVISION, attn_implementation="eager").eval()
         weights = "public/models/gpt2/model.safetensors"
     tokens = [464, 3797, 3332, 319, 262, 2603, 13, 632, 373]  # "The cat sat on the mat. It was"
     extra = [257, 845]  # two more tokens appended one by one
@@ -92,8 +96,8 @@ else:
         chat = None
     else:
         from transformers import AutoTokenizer
-        model = LlamaForCausalLM.from_pretrained(repo, attn_implementation="eager", dtype=torch.float32).eval()
-        tok = AutoTokenizer.from_pretrained(repo)
+        model = LlamaForCausalLM.from_pretrained(repo, revision=REVISION, attn_implementation="eager", dtype=torch.float32).eval()
+        tok = AutoTokenizer.from_pretrained(repo, revision=REVISION)
         weights = "public/models/smollm2-135m-instruct/model.safetensors"
         config = "public/models/smollm2-135m-instruct/config.json"
         tokens = tok("The cat sat on the mat. It was")["input_ids"]
@@ -221,7 +225,7 @@ if args.random:
     stok = None
 else:
     from transformers import AutoTokenizer
-    stok = AutoTokenizer.from_pretrained("openai-community/gpt2" if args.model == "gpt2" else "HuggingFaceTB/SmolLM2-135M-Instruct")
+    stok = AutoTokenizer.from_pretrained("openai-community/gpt2" if args.model == "gpt2" else "HuggingFaceTB/SmolLM2-135M-Instruct", revision=REVISION)
     enc = lambda t: stok(t, add_special_tokens=False)["input_ids"]
     start, pad = stok.convert_tokens_to_ids("<|endoftext|>"), enc(" ")[0]
     sa, sb = enc("Love"), enc("Hate")

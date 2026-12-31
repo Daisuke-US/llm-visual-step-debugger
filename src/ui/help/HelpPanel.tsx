@@ -11,6 +11,7 @@ import { Blocks, Inline, type LinkTarget, type MdContext } from './MarkdownBlock
 import { docFile, imageUrl, loadDoc, REPO_URL, type DocKey } from './docs'
 import { About } from './About'
 import { log } from '../../log'
+import type { HelpTarget } from './helpLink'
 
 export type HelpTab = 'screen' | 'all' | 'install' | 'about'
 type Scope = 'all' | 'screen' | 'install'
@@ -21,6 +22,8 @@ interface Props {
   onClose: () => void
   /** changes when the search box should take the focus again (Ctrl+K while the panel is open) */
   focusKey: number
+  /** a section to open, asked for from elsewhere in the app (the ⓘ next to a value) */
+  target?: HelpTarget | null
 }
 
 interface ResultRow { doc: DocKey; hit: Hit; crumbs: string; inScreen: boolean }
@@ -30,7 +33,7 @@ const sectionDomId = (doc: DocKey, i: number) => `hlp-${doc}-${i}`
 /** The paragraph of links to the other languages at the top of each doc: not useful inside the app. */
 const isLangLine = (text: string) => /\]\([^)]*\.md\)/.test(text) && text.includes(' · ') && !/[.。!?]$/.test(text.trim())
 
-export function HelpPanel({ page, onClose, focusKey }: Props) {
+export function HelpPanel({ page, onClose, focusKey, target }: Props) {
   const t = useT()
   const lang = useLang()
   const [docs, setDocs] = useState<{ wd?: Doc; man?: Doc; failed?: boolean }>({})
@@ -129,6 +132,16 @@ export function HelpPanel({ page, onClose, focusKey }: Props) {
   }
 
   const openResult = (r: ResultRow) => goSection(r.doc, r.hit.section.index)
+
+  // open the section asked for by an ⓘ: the level-3 heading "num." and, if given, its sub-th level-4 heading
+  useEffect(() => {
+    if (!target || !wd) return
+    const h3 = wd.sections.find(x => x.level === 3 && x.title.startsWith(target.num + '.'))
+    if (!h3) return
+    const subs = wd.sections.filter(x => x.level === 4 && x.parents.includes(h3.index))
+    const sec = target.sub !== null && subs[target.sub] ? subs[target.sub] : h3
+    goSection('wd', sec.index)
+  }, [target, wd]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const ctxFor = (doc: DocKey): MdContext => ({
     terms: ts,

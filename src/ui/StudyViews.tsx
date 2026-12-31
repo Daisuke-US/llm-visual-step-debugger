@@ -1,7 +1,7 @@
 // The four study tabs of the Experiment page: logit attribution, induction heads, input importance (occlusion) and
 // residual-stream trajectories. Each tab shows its result twice: as exact numbers (heat maps, tables) and as a 3D
 // view of the same numbers (studyScenes.ts). Picking in either one picks in both.
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { decodeToken, encode, showToken, stopIds } from '../engine/tokenizer'
 import type { ModelDef } from '../engine/models'
 import { topParts, type AttribResult } from '../engine/attribution'
@@ -34,8 +34,8 @@ export const debugSettings = (p: PromptState) => ({ ...p.settings, temperature: 
 // ---------- shared pieces ----------
 
 /** Run / cancel, Open in Debugger, status and progress. */
-export function Bar({ store, run, canRun, runLabel, runTitle, openWhy, onOpen, done }: {
-  store: ExperimentStore; run: () => void; canRun: boolean; runLabel: string; runTitle: string; openWhy: string | null; onOpen: () => void; done: string
+export function Bar({ store, run, canRun, runLabel, runTitle, openWhy, onOpen, done, children }: {
+  store: ExperimentStore; run: () => void; canRun: boolean; runLabel: string; runTitle: string; openWhy: string | null; onOpen: () => void; done: string; children?: ReactNode
 }) {
   const t = useT()
   const ts = t.study
@@ -46,6 +46,7 @@ export function Bar({ store, run, canRun, runLabel, runTitle, openWhy, onOpen, d
         : <button className="bt p" disabled={!canRun} onClick={run} title={runTitle}>{runLabel}</button>}
       <span className="sep" />
       <span title={openWhy ?? ts.openTitle}><button className="bt dbgbtn" disabled={!!openWhy || store.running} onClick={onOpen}>{t.exp.openDebugger}</button></span>
+      {children}
       <span className="status">{store.running ? <>{t.engine(store.phase)}{store.total > 1 ? ` ${Math.min(store.done + 1, store.total)} / ${store.total}` : ''}…</> : done}</span>
       <RunProgress store={store} />
     </div>

@@ -10,7 +10,7 @@ import { opInfo, GROUP_COLOR } from './opinfo'
 import { useSession } from './App'
 import { useT } from './i18n'
 import { actionStore, type Action } from './lastAction'
-import { editLine } from './FormulaEdit'
+import { editLine, changeWhere } from './FormulaEdit'
 
 /** right: shown at the right end on every page (the machine monitor's readout) */
 interface Props { session: Session | null; onOpenDebugger: () => void; showButtons: boolean; goHome: () => void; right?: ReactNode }
@@ -113,7 +113,7 @@ export function AutoBadge({ session }: { session: Session }) {
   )
 }
 
-export function DebugStatus({ session, onOpenDebugger, pendingEdits = 0 }: { session: Session | null; onOpenDebugger: () => void; pendingEdits?: number }) {
+export function DebugStatus({ session, onOpenDebugger, pendingEdits = 0, page }: { session: Session | null; onOpenDebugger: () => void; pendingEdits?: number; page?: string }) {
   useSession(session)
   const t = useT()
   const tb = t.bar
@@ -128,7 +128,7 @@ export function DebugStatus({ session, onOpenDebugger, pendingEdits = 0 }: { ses
       <div className="sbar-row"><BuildLabel /><LastActions /></div>
       <div className="sbar-row">
       <RunSettings settings={session.settings} />
-      {session.edits.length > 0 && <EditedLabel session={session} />}
+      {session.edits.length > 0 && <EditedLabel session={session} page={page} />}
       {pendingEdits > 0 && <span className="sbar-edit sbar-pend" title={t.fx.statusPendingTitle}>✎ {t.fx.statusPending(pendingEdits)}</span>}
       <button className="sbar-pos" onClick={onOpenDebugger} title={done ? `${t.engine(session.finishReason)}\n${tb.openAtOp}` : tb.openAtOp}>
         <i style={{ background: GROUP_COLOR[group] }} />
@@ -166,11 +166,21 @@ function LastActions() {
 }
 
 /** "Modified", how many formulas, and the edited formulas, while this run uses edited formulas (so a screenshot tells it). */
-function EditedLabel({ session }: { session: Session }) {
+function EditedLabel({ session, page }: { session: Session; page?: string }) {
   const t = useT()
   const lines = session.edits.map(e => editLine(t, session, e))
   const n = lines.length
-  return <span className="sbar-edit" title={`${t.fx.statusEdited} (${n}):\n${lines.join('\n')}${session.cpuForEdit ? '\n' + t.fx.cpuNote : ''}`}>✎ <b>{t.fx.statusEdited}{n > 1 ? ` ×${n}` : ''}</b> {lines.join(' | ')}</span>
+  const use = t.fx.screenUse[screenUse(page)]
+  const last = session.editChanges[session.editChanges.length - 1]
+  const from = last ? t.fx.fromHere(changeWhere(t, session, last)) : ''
+  return <span className="sbar-edit" title={`${t.fx.statusEdited} (${n}):\n${lines.join('\n')}${from ? '\n' + from : ''}${use ? '\n' + use : ''}${session.cpuForEdit ? '\n' + t.fx.cpuNote : ''}`}>✎ <b>{t.fx.statusEdited}{n > 1 ? ` ×${n}` : ''}</b>{from && <> ({from})</>}{use && <span className={'sbar-use' + (screenUse(page) === 'shown' ? '' : ' no')}> · {use}</span>} {lines.join(' | ')}</span>
+}
+
+/** Whether the page shown uses the run's edited formulas (pages that show the run do; Home, Experiment and Weights do not). */
+export function screenUse(page?: string): 'shown' | 'home' | 'experiment' | 'weights' | 'other' {
+  if (page === 'debugger' || page === 'network' || page === 'attn2d' || page === 'kv3d' || page === 'analysis') return 'shown'
+  if (page === 'home' || page === 'experiment' || page === 'weights') return page
+  return 'other'
 }
 
 /** The generation settings this run was started with (as set on Home), so a screenshot tells them. */

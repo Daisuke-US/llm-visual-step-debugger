@@ -1,5 +1,6 @@
 // Where each model file was actually read from in this tab (shown on the Settings page).
 
+import type { FileCheck } from './integrity'
 import type { ModelId } from './models'
 
 export type SourceKind = 'local' | 'cache' | 'hf' | 'picked'
@@ -21,6 +22,8 @@ export interface FileSource {
   /** local time the read finished */
   time: string
   ms: number
+  /** result of the safety check */
+  check: FileCheck
 }
 
 const records = new Map<string, FileSource>()
@@ -30,6 +33,12 @@ let version = 0
 export const sourceStore = {
   record(s: FileSource) {
     records.set(`${s.model}/${s.file}`, s)
+    version++
+    listeners.forEach(l => l())
+  },
+  /** Forget what was read for a model, before it is loaded again. */
+  clear(model: ModelId) {
+    for (const k of [...records.keys()]) if (k.startsWith(model + '/')) records.delete(k)
     version++
     listeners.forEach(l => l())
   },

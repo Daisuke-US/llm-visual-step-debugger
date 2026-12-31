@@ -3,13 +3,14 @@
 // original model (run in lockstep by the session).
 import { useEffect, useMemo, useState } from 'react'
 import type { OpKind, Step } from '../engine/model'
-import type { Session } from '../engine/session'
+import { opAt, type EditChange, type Session } from '../engine/session'
 import { cleanInput, parseFormula, FUNC_NAMES, MAX_LENGTH, type FormulaError } from '../engine/formula'
-import { editFor, editSpec, entriesApplied, entryInRun, fillPreset, putEntry, refuseOn, MAX_EDITS, type EditEntry, type EditPreset, type EditSpec, type EntryRefusal } from '../engine/formulaOps'
+import { blocksScope, editFor, editSpec, entriesApplied, entryInRun, fillPreset, HEAD_OPS, listText, parseIndexList, putEntry, sameScope, refuseOn, MAX_EDITS, type EditEntry, type EditPreset, type EditScope, type EditSpec, type EntryRefusal } from '../engine/formulaOps'
 import { showToken } from '../engine/tokenizer'
 import { opInfo } from './opinfo'
 import { fmt } from './Heatmap'
 import { useT } from './i18n'
+import { MathFormula } from './MathText'
 
 /** The Debugger's list of edited formulas and the way to run with it. */
 export interface FxControl {
@@ -18,6 +19,8 @@ export interface FxControl {
   setEntries: (list: EditEntry[]) => void
   /** start a new run with the switched-on entries of `list`, stopping at `at` (default: the first edited op) */
   run: (list: EditEntry[], at?: { layer: number; kind: OpKind }) => void
+  /** use the switched-on entries of `list` in this run from the next computed op, without a new run */
+  applyNow: (list: EditEntry[]) => void
   /** id for a new entry */
   nextId: () => number
 }
@@ -38,18 +41,34 @@ export function FormulaBox({ session, step, formula, fx }: { session: Session; s
   const spec = editSpec(step.kind, session.model.arch.id, session.model.cfg)
   // a new step closes the panel only when the op changes
   useEffect(() => { setOpen(false) }, [step.kind, step.layer, session])
-  const edit = editFor(session.edits, step.kind, step.layer)
+  const expr = step.editExpr ?? editFor(session.edits, step.kind, step.layer)?.expr
+  const now = editFor(session.edits, step.kind, step.layer)?.expr
+  // computed before the last mid-run change, with other formulas than the op has now
+  const before = stepBeforeChange(session, step) && (now ?? null) !== (step.edited ? expr ?? null : null)
   return (
     <div className="fxwrap">
       <div className={'fx fxrow' + (step.edited ? ' fxedited' : '')}>
-        {step.edited && edit && spec
-          ? <span className="fxlines"><s>{formula}</s><span className="fxnew">{editedFormula(spec, edit.expr)}</span></span>
+        {step.edited && expr && spec
+          ? <span className="fxlines"><s>{formula}</s><span className="fxnew">{editedFormula(spec, expr)}</span></span>
           : <span className="fxlines">{formula}</span>}
         {spec && fx && <button className={'bt fxbt' + (open ? ' on' : '')} disabled={session.running} title={tf.editTitle} onClick={() => setOpen(o => !o)}>{open ? tf.close : tf.edit}</button>}
       </div>
+      {before && <div className="fxwarn small">{tf.beforeChange}</div>}
       {open && spec && fx && <EditPanel session={session} step={step} spec={spec} fx={fx} />}
     </div>
   )
+}
+
+/** true when `step` was computed before the run's last mid-run change of the formulas */
+function stepBeforeChange(session: Session, step: Step): boolean {
+  const c = session.editChanges[session.editChanges.length - 1]
+  return !!c && (step.tokenIndex < c.tokenIndex || (step.tokenIndex === c.tokenIndex && step.index < c.index))
+}
+
+/** Where a mid-run change starts, as shown: "Token #3 · Block 1 · LN 2" (the first op computed with the new formulas). */
+export function changeWhere(t: ReturnType<typeof useT>, session: Session, c: EditChange): string {
+  const { layer, kind } = opAt(session.model.cfg.nLayer, c.index, session.model.arch)
+  return `${t.fx.tokenAt(c.tokenIndex + 1)}${layer >= 0 ? ` · ${t.dbg.block} ${layer}` : ''} · ${opInfo(kind, session.model.arch.id).title}`
 }
 
 function EditPanel({ session, step, spec, fx }: { session: Session; step: Step; spec: EditSpec; fx: FxControl }) {
@@ -61,7 +80,15 @@ function EditPanel({ session, step, spec, fx }: { session: Session; step: Step; 
   const [text, setText] = useState(cur?.expr ?? spec.def)
   const [removed, setRemoved] = useState('')
   const [cut, setCut] = useState(false)
-  const [scope, setScope] = useState<'one' | 'all'>(cur?.layer === 'all' ? 'all' : 'one')
+  const [scope, setScope] = useState<'one' | 'all' | 'list'>(cur?.layer === 'all' ? 'all' : Array.isArray(cur?.layer) ? 'list' : 'one')
+  const nLayer = session.model.cfg.nLayer, nHead = session.model.cfg.nHead
+  const [blocksText, setBlocksText] = useState(Array.isArray(cur?.layer) ? listText(cur.layer).replace(/–/g, '-') : '')
+  const [headsText, setHeadsText] = useState(cur?.heads ? listText(cur.heads).replace(/–/g, '-') : '')
+  const perHead = HEAD_OPS.includes(step.kind)
+  const blockList = scope === 'list' ? parseIndexList(blocksText, nLayer) : null
+  const headList = perHead && headsText.trim() ? parseIndexList(headsText, nHead) : null
+  const scopeBad = (scope === 'list' && !blockList) || (perHead && !!headsText.trim() && !headList)
+  const heads = headList && headList.length < nHead ? headList : undefined
   // the slider preset being tuned and its values (the sliders show while the text is that preset's expression)
   const [tuned, setTuned] = useState<{ p: EditPreset; values: Record<string, number> } | null>(() => {
     for (const p of spec.presets) {
@@ -72,6 +99,8 @@ function EditPanel({ session, step, spec, fx }: { session: Session; step: Step; 
     return null
   })
   const tuning = tuned && text.trim() === fillPreset(tuned.p, tuned.values) ? tuned : null
+  // the reason line of the variant in the box, when its formula looks different from its label
+  const why = whyText(tf, spec, text)
   const pick = (p: EditPreset) => {
     const values = Object.fromEntries((p.params ?? []).map(q => [q.name, q.value]))
     setTuned(p.params ? { p, values } : null)
@@ -92,23 +121,30 @@ function EditPanel({ session, step, spec, fx }: { session: Session; step: Step; 
     setText(spec.def); setRefusal(null)
     fx.run(fx.entries.map(e => (e === onHere ? { ...e, on: false } : e)), at)
   }
-  const target = spec.inBlock && scope === 'all' ? 'all' : step.layer
-  /** put this formula in the list, switched on; with `run`, also run again from the start with the list */
-  const apply = (run: boolean) => {
-    if (!parsed.ok) return
+  const target = !spec.inBlock ? step.layer : scope === 'all' ? 'all' : scope === 'list' && blockList ? blocksScope(blockList, nLayer) : step.layer
+  /**
+   * put this formula in the list, switched on; 'run': also run again from the start with the list; 'now': also use the
+   * list in this run from the next computed op; 'list': only the list changes
+   */
+  const apply = (how: 'run' | 'now' | 'list') => {
+    if (!parsed.ok || scopeBad) return
     if (isDefault) {
-      if (run) backToOriginal()
-      else { setRefusal(null); fx.setEntries(fx.entries.map(e => (e === onHere ? { ...e, on: false } : e))) }
+      const off = fx.entries.map(e => (e === onHere ? { ...e, on: false } : e))
+      setRefusal(null)
+      if (how === 'run') backToOriginal()
+      else if (how === 'now') fx.applyNow(off)
+      else fx.setEntries(off)
       return
     }
-    const r = putEntry(fx.entries, step.kind, target, text, fx.nextId())
+    const r = putEntry(fx.entries, step.kind, target, text, fx.nextId(), heads)
     if (!r.ok) { setRefusal(r.refusal); return }
     setRefusal(null)
-    if (run) fx.run(r.list, at)
+    if (how === 'run') fx.run(r.list, at)
+    else if (how === 'now') fx.applyNow(r.list)
     else fx.setEntries(r.list)
   }
   // this formula is in the list, switched on, but the run does not use it yet
-  const listed = fx.entries.find(e => e.on && e.kind === step.kind && e.layer === target && e.expr === text.trim())
+  const listed = fx.entries.find(e => e.on && e.kind === step.kind && sameScope(e, { layer: target, heads }) && e.expr === text.trim())
   const waiting = !!listed && !entryInRun(listed, session.edits)
   return (
     <div className="fxpanel">
@@ -117,7 +153,7 @@ function EditPanel({ session, step, spec, fx }: { session: Session; step: Step; 
         <button className={'bt fxchip' + (isDefault ? ' on' : '')} onClick={() => { setText(spec.def); setRemoved(''); setCut(false); setRefusal(null) }}>{tf.original}</button>
         {spec.presets.map(p => {
           const on = p.params ? tuning?.p.id === p.id : text.trim() === p.expr
-          return <button key={p.id} className={'bt fxchip' + (on ? ' on' : '')} title={editedFormula(spec, fillPreset(p))} onClick={() => pick(p)}>{tf.presets[p.id] ?? p.id}</button>
+          return <button key={p.id} className={'bt fxchip' + (on ? ' on' : '')} title={presetTitle(tf, spec, p)} onClick={() => pick(p)}>{tf.presets[p.id] ?? p.id}</button>
         })}
       </div>
       {tuning && (
@@ -137,11 +173,12 @@ function EditPanel({ session, step, spec, fx }: { session: Session; step: Step; 
         <span className="mn fxlhs">{spec.lhs}</span>
         <input className="mn" aria-label={tf.inputLabel} spellCheck={false} autoComplete="off" value={text}
           onChange={e => { const c = cleanInput(e.target.value); setText(c.text); setRemoved(c.removed); setCut(c.cut) }}
-          onKeyDown={e => { if (e.key === 'Enter') apply(true) }} />
+          onKeyDown={e => { if (e.key === 'Enter') apply('run') }} />
         {spec.rhs && <span className="mn fxlhs">{spec.rhs}</span>}
       </div>
       {removed && <div className="fxwarn">{tf.removed(removed)}</div>}
       {cut && <div className="fxwarn">{tf.cut(MAX_LENGTH)}</div>}
+      {why && <div className="fxwhy">{why}</div>}
       {parsed.ok ? <div className="fxok">{tf.ready}</div> : <ErrorLine text={text} error={parsed.error} />}
       <div className="fxnames">
         <span className="muted">{tf.namesLabel}</span>
@@ -154,17 +191,43 @@ function EditPanel({ session, step, spec, fx }: { session: Session; step: Step; 
             <span className="muted">{tf.scopeLabel}</span>
             <label><input type="radio" checked={scope === 'one'} onChange={() => setScope('one')} /> {tf.scopeBlock(step.layer)}</label>
             <label><input type="radio" checked={scope === 'all'} onChange={() => setScope('all')} /> {tf.scopeAll}</label>
+            <label><input type="radio" checked={scope === 'list'} onChange={() => setScope('list')} /> {tf.scopeList}</label>
+            {scope === 'list' && <input className="mn fxlist" aria-label={tf.scopeList} placeholder={tf.scopeListPh} value={blocksText} spellCheck={false} onChange={e => setBlocksText(e.target.value)} />}
           </span>
         )}
-        <button className="bt p" disabled={!parsed.ok || session.running} onClick={() => apply(true)}>{tf.apply}</button>
-        <button className="bt" disabled={!parsed.ok || session.running} title={tf.addOnlyTitle} onClick={() => apply(false)}>{tf.addOnly}</button>
+        {perHead && (
+          <label className="fxscope" title={tf.headsTitle}>
+            <span className="muted">{tf.headsLabel}</span>
+            <input className="mn fxlist" aria-label={tf.headsLabel} placeholder={tf.headsPh} value={headsText} spellCheck={false} onChange={e => setHeadsText(e.target.value)} />
+          </label>
+        )}
+        <button className="bt p" disabled={!parsed.ok || scopeBad || session.running} onClick={() => apply('run')}>{tf.apply}</button>
+        <button className="bt p" disabled={!parsed.ok || scopeBad || !session.canApplyNow} title={session.finished ? tf.finishedNote : tf.applyNowTitle} onClick={() => apply('now')}>{tf.applyNow}</button>
+        <button className="bt" disabled={!parsed.ok || scopeBad || session.running} title={tf.addOnlyTitle} onClick={() => apply('list')}>{tf.addOnly}</button>
         <button className="bt" disabled={!onHere || session.running} title={tf.resetTitle} onClick={backToOriginal}>{tf.reset}</button>
       </div>
+      {scopeBad && <div className="fxerr">{tf.badList(scope === 'list' && !blockList ? nLayer : nHead)}</div>}
       {waiting && !refusal && <div className="fxwarn">{tf.addedNote}</div>}
       {refusal && <div className="fxerr" role="alert" ref={el => el?.scrollIntoView({ block: 'nearest' })}>{refusalText(t, refusal, session)}</div>}
       <div className="muted small">{tf.note} {tf.inferenceOnly}</div>
     </div>
   )
+}
+
+/** Hover text of a variant button: its formula and, when the label's number is not the one in the formula, why. */
+export function presetTitle(tf: ReturnType<typeof useT>['fx'], spec: EditSpec, p: EditPreset): string {
+  const why = tf.presetWhy[p.id]
+  return editedFormula(spec, fillPreset(p)) + (why ? `\n${why}` : '')
+}
+
+/**
+ * Why the formula `text` of a variant looks different from the variant's label, or undefined when there is nothing to
+ * explain. A slider variant counts with any number, and with the name itself (c, the number a What if sweep changes).
+ */
+export function whyText(tf: ReturnType<typeof useT>['fx'], spec: EditSpec, text: string): string | undefined {
+  const s = text.trim()
+  const p = spec.presets.find(p => s === p.expr.replace(/[{}]/g, '') || (p.params && presetValues(p, s)))
+  return p && tf.presetWhy[p.id]
 }
 
 /** The slider values that give `expr` with preset `p`, or null when the expression is not that preset. */
@@ -176,7 +239,7 @@ function presetValues(p: EditPreset, expr: string): Record<string, number> | nul
   return Object.fromEntries(names.map((n, i) => [n, Number(m[i + 1])]))
 }
 
-function ErrorLine({ text, error }: { text: string; error: FormulaError }) {
+export function ErrorLine({ text, error }: { text: string; error: FormulaError }) {
   const tf = useT().fx
   const e = tf.errors
   let msg: string
@@ -201,15 +264,16 @@ function ErrorLine({ text, error }: { text: string; error: FormulaError }) {
   )
 }
 
-/** Where an edit applies, as shown: "All blocks", "Block n", or '' outside the blocks. */
-function whereText(t: ReturnType<typeof useT>, layer: number | 'all'): string {
-  return layer === 'all' ? t.fx.scopeAll : layer >= 0 ? `${t.dbg.block} ${layer}` : ''
+/** Where an edit applies, as shown: "All blocks", "Block n", "Blocks 0–3, 7" (+ " · heads 0, 2"), or '' outside the blocks. */
+export function whereText(t: ReturnType<typeof useT>, layer: EditScope, heads?: readonly number[]): string {
+  const w = layer === 'all' ? t.fx.scopeAll : Array.isArray(layer) ? t.fx.scopeBlocks(listText(layer)) : layer >= 0 ? `${t.dbg.block} ${layer}` : ''
+  return heads ? `${w} · ${t.fx.scopeHeads(listText(heads))}` : w
 }
 
 /** One edit as a line of text: where · op · edited formula (status bar, messages). */
-export function editLine(t: ReturnType<typeof useT>, session: Session, e: Pick<EditEntry, 'kind' | 'layer' | 'expr'>): string {
+export function editLine(t: ReturnType<typeof useT>, session: Session, e: Pick<EditEntry, 'kind' | 'layer' | 'heads' | 'expr'>): string {
   const spec = editSpec(e.kind, session.model.arch.id, session.model.cfg)
-  const where = whereText(t, e.layer)
+  const where = whereText(t, e.layer, e.heads)
   return `${where}${where ? ' · ' : ''}${opInfo(e.kind, session.model.arch.id).title} · ${spec ? editedFormula(spec, e.expr) : e.expr}`
 }
 
@@ -221,14 +285,18 @@ function refusalText(t: ReturnType<typeof useT>, r: EntryRefusal, session: Sessi
 /**
  * The list of edited formulas, always in view above the Debugger: how many are on, each entry (switch on/off, edit
  * the formula, delete), changes not applied yet, and the texts of the edited run and of the original model.
+ * While no edit is on and the run uses none, it folds to one line so the op panel below gets the height.
  */
 export function EditPanelList({ session, fx }: { session: Session; fx: FxControl }) {
   const t = useT()
   const tf = t.fx
   const [errors, setErrors] = useState<Record<number, string>>({})
   const [editing, setEditing] = useState<number | null>(null)
+  // the reader opened the folded list; a new run folds it again
+  const [open, setOpen] = useState(false)
+  useEffect(() => { setOpen(false) }, [session])
   const list = fx.entries
-  if (!list.length && !session.edits.length) return null
+  if (!list.length && !session.edits.length && !session.compared) return null
   const onCount = list.filter(e => e.on).length
   const pending = !entriesApplied(list, session.edits)
   const toggle = (e: EditEntry) => {
@@ -237,19 +305,34 @@ export function EditPanelList({ session, fx }: { session: Session; fx: FxControl
       if (r) { setErrors({ [e.id]: refusalText(t, r, session) }); return }
     }
     setErrors({})
+    setOpen(true) // switching the last row off must not fold the list under the pointer
     fx.setEntries(list.map(o => (o.id === e.id ? { ...o, on: !o.on } : o)))
   }
-  const remove = (e: EditEntry) => { setErrors({}); fx.setEntries(list.filter(o => o.id !== e.id)) }
+  const remove = (e: EditEntry) => { setErrors({}); setOpen(true); fx.setEntries(list.filter(o => o.id !== e.id)) }
   const save = (e: EditEntry, expr: string) => { setEditing(null); fx.setEntries(list.map(o => (o.id === e.id ? { ...o, expr: expr.trim() } : o))) }
   const allOff = () => { setErrors({}); fx.run(list.map(e => ({ ...e, on: false }))) }
+  const canFold = !onCount && !session.edits.length && !session.compared && !session.preparing
+  const title = canFold
+    ? <button className="foldbt" aria-expanded={open} title={open ? tf.listFold : tf.listOpen} onClick={() => setOpen(o => !o)}><i>{open ? '▾' : '▸'}</i> <b>✎ {tf.listTitle}</b></button>
+    : <b>✎ {tf.listTitle}</b>
+  if (canFold && !open) return (
+    <div className="fxbanner folded">
+      <div className="fxbhead">
+        {title}
+        <span className="fxcount">{tf.listCount(0, MAX_EDITS)}</span>
+        <span className="muted small">{tf.noneOn}</span>
+      </div>
+    </div>
+  )
   return (
     <div className="fxbanner">
       <div className="fxbhead">
-        <b>✎ {tf.listTitle}</b>
+        {title}
         <span className={'fxcount' + (onCount ? ' on' : '')}>{tf.listCount(onCount, MAX_EDITS)}</span>
         {pending && <span className="fxpending">{tf.pending}</span>}
         <span className="fxbtns">
           <button className="bt p" disabled={!pending || session.running} title={tf.applyAllTitle} onClick={() => { setErrors({}); fx.run([...list]) }}>{tf.applyAll}</button>
+          <button className="bt p" disabled={!pending || !session.canApplyNow} title={session.finished ? tf.finishedNote : tf.applyAllNowTitle} onClick={() => { setErrors({}); fx.applyNow([...list]) }}>{tf.applyAllNow}</button>
           <button className="bt" disabled={(!onCount && !session.edits.length) || session.running} title={tf.resetAllTitle} onClick={allOff}>{tf.resetAll}</button>
         </span>
       </div>
@@ -260,14 +343,14 @@ export function EditPanelList({ session, fx }: { session: Session; fx: FxControl
           const spec = editSpec(e.kind, session.model.arch.id, session.model.cfg)
           const inRun = entryInRun(e, session.edits)
           const changed = e.on !== inRun
-          const where = whereText(t, e.layer)
+          const where = whereText(t, e.layer, e.heads)
           return (
             <div key={e.id} className={'fxitem' + (e.on ? ' on' : '')}><div className="fxline">
               <label className="fxon" title={tf.onTitle}><input type="checkbox" checked={e.on} disabled={session.running} onChange={() => toggle(e)} /> {e.on ? tf.on : tf.off}</label>
               <span className="fxop">{opInfo(e.kind, session.model.arch.id).title}{where && <span className="muted"> · {where}</span>}</span>
               {editing === e.id && spec
                 ? <RowEditor spec={spec} expr={e.expr} onSave={x => save(e, x)} onCancel={() => setEditing(null)} />
-                : <span className="mn fxchg">{spec && <><span className="fxold">{editedFormula(spec, spec.def)}</span> → </>}<span className="fxnew">{spec ? editedFormula(spec, e.expr) : e.expr}</span></span>}
+                : <span className="mn fxchg" title={spec ? `${editedFormula(spec, spec.def)} → ${editedFormula(spec, e.expr)}` : e.expr}>{spec && <><MathFormula className="fxold" lhs={spec.lhs} expr={spec.def} rhs={spec.rhs} /> → </>}{spec ? <MathFormula className="fxnew" lhs={spec.lhs} expr={e.expr} rhs={spec.rhs} /> : e.expr}</span>}
               {changed && <span className="fxpending small">{tf.notApplied}</span>}
               {editing !== e.id && <button className="lnk" disabled={session.running} title={tf.rowEdit} aria-label={tf.rowEdit} onClick={() => setEditing(e.id)}>✎</button>}
               <button className="lnk" disabled={session.running} title={tf.rowDelete} aria-label={tf.rowDelete} onClick={() => remove(e)}>✕</button>
@@ -278,7 +361,14 @@ export function EditPanelList({ session, fx }: { session: Session; fx: FxControl
         })}
         </div>)}
       </div>
-      {session.edits.length > 0 && <RunTexts session={session} />}
+      {session.preparing && <div className="fxpending small" role="status">{tf.preparing}</div>}
+      {session.editChanges.length > 0 && (
+        <div className="fxchanges small">
+          {session.editChanges.map((c, i) => <div key={i}>⇢ {tf.changeLine(changeWhere(t, session, c), c.count, c.afterGpu)}</div>)}
+          <div className="muted">{tf.keptNote}</div>
+        </div>
+      )}
+      {session.compared && <RunTexts session={session} />}
       {list.length > 0 && !session.edits.length && <div className={pending ? 'fxpending small' : 'muted small'}>{pending && onCount ? tf.waitingOn(onCount) : tf.noneOn}</div>}
     </div>
   )
@@ -364,7 +454,7 @@ function withData(step: Step, data: Float32Array, sample = step.sample): Step {
 
 /** The step to draw for the chosen view, and whether a difference view is possible. */
 export function viewStep(session: Session, step: Step, view: CompareView): { shown: Step; twin?: Step; canDiff: boolean } {
-  const twin = session.edits.length ? session.shadowAt(session.cursor) : undefined
+  const twin = session.compared ? session.shadowAt(session.cursor) : undefined
   if (!twin || twin.kind !== step.kind || twin.layer !== step.layer) return { shown: step, canDiff: false }
   const canDiff = step.kind !== 'probs' && step.kind !== 'sample' && twin.data.length === step.data.length
   if (view === 'original') return { shown: withData(step, twin.data, twin.sample), twin, canDiff }

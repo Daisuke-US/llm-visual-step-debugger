@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { Info } from './Info'
 import { topIndices, type OpKind, type Step, type SampleInfo } from '../engine/model'
 import { ropeAngle } from '../engine/llama'
 import { bpKey, opAt, opIndex, type Session } from '../engine/session'
@@ -121,7 +122,7 @@ function OpTree({ session }: { session: Session }) {
   }
   /** edited runs: how much op idx of this token differs from the original model (a small bar) */
   const change = (idx: number) => {
-    if (!session.edits.length || idx > done) return null
+    if (!session.compared || idx > done) return null
     const e = session.steps[idx], o = session.shadowAt(idx)
     if (!e || !o) return null
     const r = relChange(e, o)
@@ -370,7 +371,7 @@ function LogitsView({ step, nVocab }: { step: Step; nVocab: number }) {
   const max = step.data[ids[0]], min = step.data[ids[ids.length - 1]]
   return (
     <>
-      <p className="h">{td.highest(nVocab.toLocaleString())}</p>
+      <p className="h">{td.highest(nVocab.toLocaleString())} <Info k="logit" /></p>
       <div className="cand">
         {ids.map(id => (
           <Frag key={id}>
@@ -591,18 +592,28 @@ function TokenStrip({ session, selRow, onPick }: { session: Session; selRow: num
   )
 }
 
-/** The answer so far. It grows to about five lines, then scrolls; while the reader is at the bottom it follows new text. */
+/** Whether the answer is shown. Kept while the app is open, so changing the page does not fold it again. */
+let answerOpen = false
+
+/**
+ * The answer so far, folded at first (the chips above show the same text). Opened, it grows to about five lines, then
+ * scrolls; while the reader is at the bottom it follows new text.
+ */
 function AnswerBox({ label, text }: { label: string; text: string }) {
+  const td = useT().dbg
+  const [open, setOpen] = useState(answerOpen)
   const box = useRef<HTMLDivElement>(null)
   const atBottom = useRef(true)
   useLayoutEffect(() => {
     const el = box.current
     if (el && atBottom.current) el.scrollTop = el.scrollHeight
-  }, [text])
+  }, [text, open])
+  const toggle = () => { answerOpen = !open; atBottom.current = true; setOpen(!open) }
   return (
-    <div className="answer"><b>{label}</b>
-      <div className="answer-text" ref={box}
-        onScroll={e => { const el = e.currentTarget; atBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < 8 }}>{text}</div>
+    <div className={'answer' + (open ? '' : ' folded')}>
+      <button className="foldbt" aria-expanded={open} title={open ? td.answerFold : td.answerOpen} onClick={toggle}><i>{open ? '▾' : '▸'}</i> <b>{label}</b></button>
+      {open && <div className="answer-text" ref={box}
+        onScroll={e => { const el = e.currentTarget; atBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < 8 }}>{text}</div>}
     </div>
   )
 }
@@ -639,12 +650,12 @@ function Candidates({ session, step }: { session: Session; step?: Step }) {
   const info = live ?? last?.sample
   const ti = live ? step!.tokenIndex : last?.tokenIndex ?? 0
   // with a baseline (run started from the Experiment page): the unmodified model's probability, both at temperature 1
-  const base = (session.baseline || session.edits.length) && info ? session.baselineAt(ti) : null
+  const base = (session.baseline || session.compared) && info ? session.baselineAt(ti) : null
   const fx = useT().fx
   const pct = (p: number) => (p * 100).toFixed(1) + '%'
   return (
     <div className="pn">
-      <p className="h">{live ? td.candidates : last ? td.lastSampled(last.tokenIndex + 1) : td.candidates}<span>{base ? (session.edits.length ? fx.baseCols : session.steer ? td.baseColsSteer : td.baseCols) : info ? td.kept(info.kept) : ''}</span></p>
+      <p className="h">{live ? td.candidates : last ? td.lastSampled(last.tokenIndex + 1) : td.candidates}<span>{base ? (session.compared ? fx.baseCols : session.steer ? td.baseColsSteer : td.baseCols) : info ? td.kept(info.kept) : ''}</span></p>
       {info ? (
         <div className="cand" style={base ? { gridTemplateColumns: '80px minmax(0,1fr) 50px 50px' } : undefined}>
           {info.ids.slice(0, 8).map((id, i) => {
@@ -655,13 +666,13 @@ function Candidates({ session, step }: { session: Session; step?: Step }) {
                 <span className={'tok' + (id === info.chosen ? ' chosen' : '')}>{info.penalized?.[i] && <span className="penmark" title={td.penalizedMark}>↺</span>}<TokText id={id} focusable /></span>
                 <span className="bar"><i style={{ width: `${100 * p / (top || 1)}%`, background: i < info.kept ? 'var(--G)' : '#2fc47a44' }} /></span>
                 <span className="p">{pct(p)}</span>
-                {base && <span className="p muted" title={session.edits.length ? fx.baseTitle : session.steer ? td.baseTitleSteer : td.baseTitle}>{pct(base[id])}</span>}
+                {base && <span className="p muted" title={session.compared ? fx.baseTitle : session.steer ? td.baseTitleSteer : td.baseTitle}>{pct(base[id])}</span>}
               </Frag>
             )
           })}
         </div>
       ) : <div className="muted">{td.candWait(session.perToken)}</div>}
-      {session.baseline && !session.edits.length && info && !base && <div className="muted small" style={{ marginTop: 6 }}>{session.steer ? td.divergedSteer : td.diverged}</div>}
+      {session.baseline && !session.compared && info && !base && <div className="muted small" style={{ marginTop: 6 }}>{session.steer ? td.divergedSteer : td.diverged}</div>}
     </div>
   )
 }

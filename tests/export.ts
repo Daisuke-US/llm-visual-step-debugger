@@ -2,7 +2,9 @@
 // escaping, the per-row counts of the internals tables, and the experiment log. Run: npm run test:export
 import { Weights, type Tensor } from '../src/engine/weights'
 import { Ablation } from '../src/engine/ablation'
-import { compare } from '../src/engine/compare'
+import { compare, distsOf, rankOf } from '../src/engine/compare'
+import { computeLabel, conditionsText } from '../src/ui/conditions'
+import { rankIn, pctTrack } from '../src/ui/track'
 import { steeringVector, steerSweep, steerScores } from '../src/engine/steering'
 import { patchAll } from '../src/engine/patching'
 import { attribute } from '../src/engine/attribution'
@@ -113,6 +115,28 @@ async function main() {
   const genRows = sw.runs.reduce((a, r) => a + r.ids.length, 0)
   checkReport('steer', st, [genRows, sc.get(2)!.length, vec.up.length + vec.down.length])
   check('steer: one output per strength', st.output.length === 3 && st.changed === decode(sw.runs[2].ids))
+
+  // CR010: full distributions are kept beside the scores, and the tracked rank matches the score's rank
+  const dd = distsOf(cr.scores)
+  check('track: full distributions kept for both runs', !!dd && dd.base.length === cr.scores.length && dd.other.length === cr.scores.length && dd.other[0].length === w.config.nVocab)
+  check('track: rank of the target in the changed run = rankAbl', !!dd && cr.scores.every((s, i) => rankIn(dd.other[i], s.target) === s.rankAbl && rankOf(dd.base[i], s.target) === s.rankBase))
+  check('track: steering scores keep their distributions too', !!distsOf(sc.get(2)!))
+  check('track: tiny probabilities show as <0.01%, not 0', pctTrack(0.00004) === '<0.01%' && pctTrack(0) === '0%' && pctTrack(0.4749) === '47.5%' && pctTrack(0.0123) === '1.23%')
+  check('track: exports stay as they were (no arrays in the scores)', !Object.values(cr.scores[0]).some(v => v instanceof Float32Array))
+
+  // CR009: conditions text, English keys, prompt left out on request
+  const info = { heading: '実験条件', app: { version: '1.1.0', branch: 'main', commit: 'abc1234', date: '2027-01-20' }, model: 'GPT-2 small', format: null, compute: 'CPU', deviceSetting: null,
+    experiment: en.exp.tabs.steer, tab: 'steer', fromResult: true, includeInput: true } as const
+  const keys = { tokens: en.csv.tokens, tokenIds: en.csv.tokenIds, tokenCount: en.csv.tokenCount }
+  const condA = conditionsText({ ...info }, st, [], keys)
+  check('conditions: heading in the UI language, English keys', condA.startsWith('# 実験条件\n') && condA.includes('\nmodel: GPT-2 small\n') && condA.includes('\ncommit: abc1234 (main)\n') && condA.includes(`\n${en.csv.textA}: Love\n`))
+  check('conditions: block and strengths of the steering run', condA.includes(`\n${en.csv.block}: 1\n`) && condA.includes(`\n${en.csv.strengths}: -2, 0, 2\n`))
+  check('conditions: prompt text included by default', condA.includes(`\n${en.csv.prompt}: `) && condA.includes(`: ${en.csv.tokenIds}: `))
+  const condB = conditionsText({ ...info, includeInput: false }, st, [], keys)
+  check('conditions: without input, prompt text and tokens left out, count kept', !condB.includes(`\n${en.csv.prompt}: ${decode(prompt)}`) && !condB.includes(`: ${en.csv.tokenIds}: `) && condB.includes(`${en.csv.tokenCount}: ${prompt.length}`))
+  check('conditions: compute says where the result ran', computeLabel('gpu') === 'GPU' && computeLabel('fallback') === 'CPU (the GPU failed)' && computeLabel('cpu') === 'CPU' && computeLabel(undefined) === 'CPU')
+  const condC = conditionsText({ ...info, fromResult: false }, null, [[en.csv.temperature, 0.7]], keys)
+  check('conditions: no result says so and lists the settings now', condC.includes('conditions_of: current settings (no result yet)') && condC.includes(`${en.csv.temperature}: 0.7`))
 
   const clean = [11, 42, 7, 300, 5, 9], corrupt = [11, 43, 7, 300, 5, 9]
   const pr = await patchAll(w, { clean, corrupt, cleanAnswer: 7, corruptAnswer: 9, direction: 'restore', resid: true, heads: true, parts: true, lastOnly: false }, ctl)

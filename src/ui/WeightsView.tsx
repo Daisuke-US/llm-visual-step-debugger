@@ -63,7 +63,14 @@ export function WeightsView({ weights, focus, setFocus, session, cell }: { weigh
 
   const [q, setQ] = useState('')
   const listRef = useRef<HTMLDivElement>(null)
-  useEffect(() => { listRef.current?.querySelector('.row.on')?.scrollIntoView({ block: 'nearest' }) }, [focus])
+  // keep the picked row in sight by scrolling the list only: scrollIntoView would also move the page in a narrow window
+  useEffect(() => {
+    const list = listRef.current, row = list?.querySelector('.row.on')
+    if (!list || !row) return
+    const a = list.getBoundingClientRect(), b = row.getBoundingClientRect()
+    if (b.top < a.top) list.scrollTop -= a.top - b.top
+    else if (b.bottom > a.bottom) list.scrollTop += b.bottom - a.bottom
+  }, [focus])
   const [sel, setSel] = useState(() => cell ?? { r: 0, c: 0 })
   const [zoom, setZoom] = useState(false)
   const tn = weights.tensors.get(focus) ?? weights.list()[0]
@@ -81,7 +88,7 @@ export function WeightsView({ weights, focus, setFocus, session, cell }: { weigh
     for (let i = 0; i < a.length; i++) bins[Math.min(47, Math.floor((a[i] - lo) / w))]++
     return { mean, std: Math.sqrt(Math.max(0, s2 / a.length - mean * mean)), min: mn, max: mx, bins, lo, w }
   }, [tn])
-  const range = useMemo(() => robustRange(tn.data, 0, tn.data.length, false), [t])
+  const range = useMemo(() => robustRange(tn.data, 0, tn.data.length, false), [tn])
 
   const Z = 48
   const win = useMemo(() => {
@@ -102,7 +109,7 @@ export function WeightsView({ weights, focus, setFocus, session, cell }: { weigh
   const tCols = Array.from({ length: Math.min(8, cols) }, (_, j) => tc0 + j)
 
   return (
-    <div style={{ display: 'grid', gridTemplateRows: step ? 'auto auto minmax(0,1fr)' : 'auto minmax(0,1fr)', height: '100%' }}>
+    <div className={'wtspage' + (step ? ' withop' : '')}>
       <div className="toolbar">
         <b className="mn">{tn.name}</b><span className="muted">[{tn.shape.join(', ')}] · {tw.values(tn.data.length.toLocaleString())}</span>
         <span className="sep" />
@@ -133,7 +140,7 @@ export function WeightsView({ weights, focus, setFocus, session, cell }: { weigh
             </div>
           ))}
         </div>
-        <div className="pn" style={{ display: 'grid', gridTemplateRows: 'auto minmax(0,1fr) auto', gap: 8 }}>
+        <div className="pn wmap">
           <p className="h" style={{ margin: 0 }}>{zoom ? tw.zoomTitle(win.r0, win.r0 + win.zr - 1, win.c0, win.c0 + win.zc - 1) : rows > 600 || cols > 1200 ? tw.squeezed : tw.heatmap}<span>{tw.scale(range.toFixed(3))}</span></p>
           <div>
             {zoom

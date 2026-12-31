@@ -11,10 +11,12 @@ import { log } from '../log'
 import { KV_COLORS } from './opinfo'
 import { useT } from './i18n'
 import { MiniNetwork } from './MiniNetwork'
+import { TrackBtn, TrackInput } from './CompareTools'
+import { pctTrack, rankIn, trackedId, useTrack } from './track'
 
 type Cell = { ids: number[]; probs: number[] }
 
-export function AnalysisView({ session, openNetwork }: { session: Session | null; openNetwork?: () => void }) {
+export function AnalysisView({ session, openNetwork, modelId = '' }: { session: Session | null; openNetwork?: () => void; modelId?: string }) {
   useSession(session)
   const ta = useT().ana
   const [tab, setTab] = useState<'lens' | 'heads' | 'neurons'>('lens')
@@ -27,7 +29,7 @@ export function AnalysisView({ session, openNetwork }: { session: Session | null
         <button className={'bt' + (tab === 'neurons' ? ' on' : '')} onClick={() => setTab('neurons')}>{ta.neurons}</button>
       </div>
       <div style={{ padding: 10, overflow: 'auto' }}>
-        {tab === 'lens' && <LogitLens session={session} openNetwork={openNetwork} />}
+        {tab === 'lens' && <LogitLens session={session} openNetwork={openNetwork} modelId={modelId} />}
         {tab === 'heads' && <Heads session={session} />}
         {tab === 'neurons' && <Neurons session={session} openNetwork={openNetwork} />}
       </div>
@@ -35,8 +37,11 @@ export function AnalysisView({ session, openNetwork }: { session: Session | null
   )
 }
 
-function LogitLens({ session, openNetwork }: { session: Session; openNetwork?: () => void }) {
-  const ta = useT().ana
+function LogitLens({ session, openNetwork, modelId }: { session: Session; openNetwork?: () => void; modelId: string }) {
+  useTrack()
+  const t = useT()
+  const ta = t.ana
+  const tk = t.track
   const m = session.model
   const nL = m.cfg.nLayer
   const avail = m.residualRows(nL).rows // positions that went through every block
@@ -44,7 +49,7 @@ function LogitLens({ session, openNetwork }: { session: Session; openNetwork?: (
   const positions = useMemo(() => { const n = Math.min(cols, avail); return Array.from({ length: n }, (_, i) => avail - n + i) }, [avail, cols])
   // Cells already computed are kept: a position's residual never changes once computed (the
   // model reuses it from its cache), so only the newest column has to be scored.
-  const store = useRef<{ model: typeof m; cells: Map<string, Cell> }>({ model: m, cells: new Map() })
+  const store = useRef<{ model: typeof m; cells: Map<string, Cell>; trk?: Map<string, { p: number; rank: number }> }>({ model: m, cells: new Map() })
   if (store.current.model !== m) store.current = { model: m, cells: new Map() }
   const [, setTick] = useState(0)
   const cells = store.current.cells
@@ -76,6 +81,34 @@ function LogitLens({ session, openNetwork }: { session: Session; openNetwork?: (
   // columns computed in the latest pass (the newest token); earlier ones come from the cache
   const newFrom = m.newFromFor(avail)
 
+  // CR002: one token tracked at every depth. Its probability and rank (over the whole vocabulary) are computed per
+  // cell, for the columns shown, and kept like the cells (keys carry the token id).
+  const tid = trackedId(modelId)
+  const trk = store.current.trk ?? (store.current.trk = new Map<string, { p: number; rank: number }>())
+  const [selCol, setSelCol] = useState<number | null>(null)
+  const pickedPos = selCol !== null && positions.includes(selCol) ? selCol : positions[positions.length - 1]
+  const trkCancel = useRef(false)
+  useEffect(() => {
+    if (tid === null || !avail) return
+    trkCancel.current = false
+    const todo = positions.filter(p => !trk.has(`${tid}:${nL}:${p}`))
+    if (!todo.length) return
+    void (async () => {
+      // the picked column first, so its table fills in at once
+      todo.sort((a, b) => (a === pickedPos ? -1 : b === pickedPos ? 1 : b - a))
+      for (const p of todo) {
+        for (let l = 0; l <= nL; l++) {
+          if (trkCancel.current) return
+          const d = m.logitLensDist(l, p)
+          trk.set(`${tid}:${l}:${p}`, { p: d[tid], rank: rankIn(d, tid) })
+        }
+        setTick(t => t + 1)
+        await new Promise(r => setTimeout(r, 0))
+      }
+    })()
+    return () => { trkCancel.current = true }
+  }, [tid, avail, cols, m]) // eslint-disable-line react-hooks/exhaustive-deps
+
   const [hover, setHover] = useState<string | null>(null)
   if (!avail) return <div className="empty">{ta.needPass}</div>
   const hc = hover ? cells.get(hover) : undefined
@@ -87,7 +120,8 @@ function LogitLens({ session, openNetwork }: { session: Session; openNetwork?: (
         <p className="muted small" style={{ marginTop: 0 }}>{ta.newCached()}</p>
         <div style={{ overflowX: 'auto' }}>
           <table className="lens">
-            <thead><tr><th style={{ width: 90, textAlign: 'left' }}>{ta.blockToken}</th>{positions.map(p => <th key={p} className={p >= newFrom ? 'newcol' : undefined} style={{ color: 'var(--at)' }}>{showToken(m.tokens[p])}<span className={'badge ' + (p >= newFrom ? 'new' : 'old')}>{p >= newFrom ? ta.newBadge : ta.cachedBadge}</span></th>)}</tr></thead>
+            <thead><tr><th style={{ width: 90, textAlign: 'left' }}>{ta.blockToken}</th>{positions.map(p => <th key={p} className={(p >= newFrom ? 'newcol' : '') + (tid !== null && p === pickedPos ? ' pickcol' : '')} style={{ color: 'var(--at)', cursor: tid !== null ? 'pointer' : undefined }}
+              title={tid !== null ? tk.pickColumn : undefined} onClick={() => setSelCol(p)}>{showToken(m.tokens[p])}<span className={'badge ' + (p >= newFrom ? 'new' : 'old')}>{p >= newFrom ? ta.newBadge : ta.cachedBadge}</span></th>)}</tr></thead>
             <tbody>
               {Array.from({ length: nL + 1 }, (_, l) => (
                 <tr key={l}>
@@ -98,6 +132,7 @@ function LogitLens({ session, openNetwork }: { session: Session; openNetwork?: (
                     return (
                       <td key={p} className={p >= newFrom ? 'newcol' : 'cached'} onMouseEnter={() => setHover(`${l}:${p}`)} style={{ background: `color-mix(in srgb, var(--G) ${Math.round(Math.min(1, pr * 1.6) * 100)}%, var(--a1))`, color: pr > 0.35 ? '#0f1218' : 'var(--at)', fontWeight: l === nL ? 700 : 400 }}>
                         {c ? <TokText id={c.ids[0]} noLabel /> : '…'}<small>{c ? (pr * 100).toFixed(0) + '%' : ''}</small>
+                        {tid !== null && (() => { const v = trk.get(`${tid}:${l}:${p}`); return v ? <small className="trkrank" title={tk.cellTitle(showToken(tid), pctTrack(v.p), v.rank)}>⌖{v.rank}</small> : null })()}
                       </td>
                     )
                   })}
@@ -117,11 +152,29 @@ function LogitLens({ session, openNetwork }: { session: Session; openNetwork?: (
         <p className="h">{ta.top5}</p>
         {hc ? hc.ids.map((id, i) => (
           <div key={id} className="cand" style={{ marginBottom: 3 }}>
-            <span className="tok"><TokText id={id} focusable /></span>
+            <span className="tok"><TokText id={id} focusable /> <TrackBtn id={id} modelId={modelId} /></span>
             <span className="bar"><i style={{ width: `${100 * hc.probs[i] / hc.probs[0]}%`, background: 'var(--G)' }} /></span>
             <span className="p">{(hc.probs[i] * 100).toFixed(1)}%</span>
           </div>
         )) : <div className="muted">{ta.hover}</div>}
+      </div>
+      <div className="pn" id="lensTrack">
+        <p className="h">{tk.title}<span>{tk.lensHint}</span></p>
+        <TrackInput modelId={modelId} nVocab={m.cfg.nVocab} id="lensTrackTok" />
+        {tid !== null && (
+          <>
+            <p className="muted small" style={{ margin: '6px 0 4px' }}>{tk.lensAt(pickedPos, showToken(m.tokens[pickedPos] ?? 0))}</p>
+            <table className="t5 trk">
+              <thead><tr><th>{tk.depth}</th><th className="n">p</th><th className="n">{tk.colRank}</th></tr></thead>
+              <tbody>{Array.from({ length: nL + 1 }, (_, l) => {
+                const v = trk.get(`${tid}:${l}:${pickedPos}`)
+                return <tr key={l}><td>{l === 0 ? ta.embedding : l === nL ? ta.output(nL) : ta.after(l - 1)} <span className="muted small">({l})</span></td>
+                  <td className="n">{v ? pctTrack(v.p) : '…'}</td><td className="n">{v ? tk.rankN(v.rank) : '…'}</td></tr>
+              })}</tbody>
+            </table>
+            <p className="muted small" style={{ margin: '6px 0 0' }}>{tk.lensNote}</p>
+          </>
+        )}
       </div>
       {session.current && <MiniNetwork session={session} step={session.current} openNetwork={openNetwork} />}
       </div>

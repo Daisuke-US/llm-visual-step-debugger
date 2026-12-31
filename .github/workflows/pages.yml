@@ -11,6 +11,7 @@ on:
     # The paper, the top-level Markdown files and repository housekeeping files are not part of the site.
     paths-ignore:
       - 'paper/**'
+      - 'test-reports/**'
       - '*.md'
       - '.publicignore'
       - '.gitignore'

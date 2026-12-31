@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react'
+import { Info } from './Info'
 import { encode, showToken } from '../engine/tokenizer'
 import { chatTokens, type TokenRole } from '../engine/chat'
 import type { ModelDef } from '../engine/models'
 import type { Baseline, GenSettings } from '../engine/session'
-import type { CompareResult, PosScore, TopEntry } from '../engine/compare'
+import type { CompareResult, JobDevice, PosScore, TopEntry } from '../engine/compare'
 import { expGroups, groupOf, type ExperimentStore, type ExpTab, type ResultState } from './experiment'
 import { TokenChips } from './TokenChips'
 import { KV_COLORS } from './opinfo'
@@ -13,12 +14,17 @@ import { useT, type Dict } from './i18n'
 import { TokText } from './SpecialToken'
 import { SteerTab } from './SteerView'
 import { PatchTab } from './PatchView'
-import { ExportBar } from './ExportBar'
+import { ExportBar, type CurrentSettings } from './ExportBar'
 import { AttrTab, InductTab, OcclTab, TrajTab } from './StudyViews'
 import { FactTab, PosTab } from './FactPosViews'
 import { DirTab } from './DirectionView'
+import { DistillTab } from './DistillView'
 import { SampleTab, TokenizeTab } from './SamplingViews'
 import { KoTab, SinkTab } from './HeadKoView'
+import { WhatIfTab, type WhatIfFx } from './WhatIfView'
+import { HoldCard, TrackBtn, TrackTable, heldMark } from './CompareTools'
+import { heldFor, trackedId, useTrack } from './track'
+import { readChat, readSettings, writeChat } from './saved'
 
 /**
  * Indirect-object task (Wang et al. 2022, "Interpretability in the Wild"): GPT-2 small answers " Mary".
@@ -33,13 +39,6 @@ const IOI_PRESETS: [number, number][][] = [
   [[7, 3], [7, 9], [8, 6], [8, 10]],
 ]
 
-export function stored<T>(key: string): T | null {
-  try { const v = localStorage.getItem(key); return v ? JSON.parse(v) as T : null } catch { return null }
-}
-function save(key: string, value: unknown) {
-  try { localStorage.setItem(key, typeof value === 'string' ? value : JSON.stringify(value)) } catch { /* no storage */ }
-}
-
 export type OpenDebugger = (tokens: number[], settings: GenSettings, roles: TokenRole[] | null, baseline: Baseline | null, steer?: Steer | null, patch?: Patch | null) => void
 
 interface Props {
@@ -52,23 +51,19 @@ export const pct = (p: number) => (p >= 0.995 ? (p * 100).toFixed(0) : p >= 0.1 
 
 /** The prompt of the Experiment page: shared with Home (same saved text, chat format and sampling settings). */
 export function usePrompt(store: ExperimentStore, model: ModelDef) {
-  const mid = model.id
   const [text, setText] = useState(() => { try { return localStorage.getItem('lsd.text') ?? '' } catch { return '' } })
-  const [mode, setMode] = useState<'chat' | 'raw'>(() => stored<{ mode?: string }>('lsd.chat.' + mid)?.mode === 'raw' ? 'raw' : 'chat')
-  useEffect(() => { save('lsd.text', text) }, [text])
+  const [mode, setMode] = useState<'chat' | 'raw'>(() => readChat(model).mode)
+  useEffect(() => { try { localStorage.setItem('lsd.text', text) } catch { /* no storage */ } }, [text])
   useEffect(() => {
-    if (!model.chat) return
-    const saved = stored<{ mode?: string; system?: string }>('lsd.chat.' + mid) ?? {}
-    save('lsd.chat.' + mid, { mode, system: typeof saved.system === 'string' ? saved.system : model.chat.defaultSystem })
-  }, [mode, mid, model.chat])
-  const system = stored<{ system?: string }>('lsd.chat.' + mid)?.system ?? model.chat?.defaultSystem ?? ''
+    if (model.chat) writeChat(model, { mode, system: readChat(model).system })
+  }, [mode, model])
+  const { system } = readChat(model)
   const useChat = !!model.chat && mode === 'chat'
   const { tokens, roles } = useMemo<{ tokens: number[]; roles: TokenRole[] | null }>(() => {
     if (useChat) { const c = chatTokens({ system, user: text }); return { tokens: c.ids, roles: c.roles } }
     return { tokens: encode(text), roles: null }
   }, [text, useChat, system])
-  const home: GenSettings = { ...model.defaults, ...stored<GenSettings>('lsd.settings.' + mid) }
-  const settings = store.settingsFrom(home)
+  const settings = store.settingsFrom(readSettings(model))
   /** tokens of another text in the same format (chat template or raw) */
   const toTokens = (s: string) => (useChat ? chatTokens({ system, user: s }).ids : encode(s))
   return { text, setText, mode, setMode, useChat, tokens, roles, settings, empty: text.trim() === '', toTokens }
@@ -100,14 +95,14 @@ export function PromptBox({ model, p, title, children, noSettings, noChips }: { 
   )
 }
 
-export function ExperimentView({ store, model, onOpenDebugger, edited }: Props & { edited?: boolean }) {
+export function ExperimentView({ store, model, onOpenDebugger, edited, fx }: Props & { edited?: boolean; fx?: WhatIfFx }) {
   useSyncExternalStore(store.subscribe, store.getVersion)
   const p = usePrompt(store, model)
   const tab = store.opts.tab
   const props = { store, model, p, onOpenDebugger }
   return (
     <div style={{ display: 'grid', gridTemplateRows: 'auto auto minmax(0,1fr)', height: '100%' }}>
-      <ExpTabBar store={store} model={model} edited={edited} />
+      <ExpTabBar store={store} model={model} edited={edited} current={{ settings: p.settings, tokens: p.tokens, useChat: p.useChat }} />
       {tab === 'steer' ? <SteerTab {...props} />
         : tab === 'dir' ? <DirTab {...props} />
         : tab === 'patch' ? <PatchTab {...props} />
@@ -121,6 +116,8 @@ export function ExperimentView({ store, model, onOpenDebugger, edited }: Props &
                         : tab === 'tokens' ? <TokenizeTab {...props} />
                           : tab === 'fact' ? <FactTab {...props} />
                             : tab === 'pos' ? <PosTab {...props} />
+                              : tab === 'whatif' ? <WhatIfTab store={store} model={model} p={p} fx={fx} />
+                                : tab === 'distill' ? <DistillTab {...props} />
                               : <OffTab {...props} />}
     </div>
   )
@@ -130,7 +127,7 @@ export function ExperimentView({ store, model, onOpenDebugger, edited }: Props &
  * The tabs in groups (switch parts off, directions, read the inside, input, output), each group in a frame with a
  * small heading. On a phone the groups become a drop-down and only the tabs of the chosen group are shown.
  */
-function ExpTabBar({ store, model, edited }: { store: ExperimentStore; model: ModelDef; edited?: boolean }) {
+function ExpTabBar({ store, model, edited, current }: { store: ExperimentStore; model: ModelDef; edited?: boolean; current: CurrentSettings }) {
   const t = useT()
   const te = t.exp
   const tab = store.opts.tab
@@ -154,8 +151,8 @@ function ExpTabBar({ store, model, edited }: { store: ExperimentStore; model: Mo
           <div className="expgroup-tabs">{g.tabs.map(tabBtn)}</div>
         </div>
       ))}
-      <ExportBar store={store} model={model} />
-      {edited && <span className="expfxnote" title={t.fx.experimentNote}>✎ {t.fx.experimentNote}</span>}
+      <ExportBar store={store} model={model} current={current} />
+      {edited && tab !== 'whatif' && <span className="expfxnote" title={t.fx.experimentNote}>✎ {t.fx.experimentNote}</span>}
     </div>
   )
 }
@@ -253,7 +250,7 @@ function OffTab({ store, model, p, onOpenDebugger }: Props & { p: PromptState })
         </div>
         <ResultPane store={store} tab="off" stale={!!stale} has={!!result}>
           {result
-            ? <Results r={result} stale={!!stale && !running} />
+            ? <Results r={result} stale={!!stale && !running} modelId={mid} />
             : <div className="pn"><p className="h">{te.results}</p><div className="muted">{te.resultsWait()}</div></div>}
         </ResultPane>
       </div>
@@ -314,7 +311,7 @@ function AblationGrid({ store }: { store: ExperimentStore }) {
   )
 }
 
-function Results({ r, stale }: { r: CompareResult; stale: boolean }) {
+function Results({ r, stale, modelId }: { r: CompareResult; stale: boolean; modelId: string }) {
   const t = useT()
   const te = t.exp
   const off = r.ablation.onlyOff
@@ -322,21 +319,32 @@ function Results({ r, stale }: { r: CompareResult; stale: boolean }) {
     <>
       {stale && <p className="warn" style={{ margin: 0 }}>{te.stale}</p>}
       <div className="pn">
-        <p className="h">{te.generated}<span>{r.divergeAt < 0 ? te.same : te.differ(r.divergeAt + 1)} · {(r.ms / 1000).toFixed(1)} s</span></p>
+        <p className="h">{te.generated}<span>{r.divergeAt < 0 ? te.same : te.differ(r.divergeAt + 1)} · {(r.ms / 1000).toFixed(1)} s<DeviceTag device={r.device} /></span></p>
         <TextRow label={te.unmodified} ids={r.base.ids} other={r.abl.ids} diverge={r.divergeAt} />
         <TextRow label={off ? te.partsOff : te.partsChanged} ids={r.abl.ids} other={r.base.ids} diverge={r.divergeAt} ablated />
         <div className="muted small" title={(off ? te.off : te.changed)(r.ablation.summary(Infinity, t.ablation))}>{(off ? te.off : te.changed)(r.ablation.summary(20, t.ablation))}</div>
       </div>
       <ScoreView scores={r.scores} title={te.probTitle} legBase={te.legUnmod} legOther={off ? te.legOff : te.legChanged}
-        note={te.probNote} colBase={te.colUnmod} colOther={off ? te.colOff : te.colChanged} />
+        note={te.probNote} colBase={te.colUnmod} colOther={off ? te.colOff : te.colChanged}
+        modelId={modelId} prompt={r.prompt} tab="off" label={r.ablation.empty ? te.nothingOff : (off ? te.off : te.changed)(r.ablation.summary(6, t.ablation))} />
     </>
   )
 }
 
+/** " · GPU" after a job's time when its passes ran on the GPU, or a warning when the GPU failed and the CPU finished it (nothing for the CPU). */
+export function DeviceTag({ device }: { device?: JobDevice }) {
+  const te = useT().exp
+  if (device !== 'gpu' && device !== 'fallback') return null
+  return <> · <span className={'devtag' + (device === 'fallback' ? ' bad' : '')} title={te.onDeviceTitle[device]}>{te.onDevice[device]}</span></>
+}
+
 /** Per-position comparison: bars of each token's probability in both runs, and the top 5 of the position picked. */
-export function ScoreView({ scores, title, legBase, legOther, note, colBase, colOther }: {
+export function ScoreView({ scores, title, legBase, legOther, note, colBase, colOther, modelId, prompt, tab, label }: {
   scores: PosScore[]; title: ReactNode; legBase: string; legOther: string; note: (mean: string, at: number) => string; colBase: string; colOther: string
+  /** for tracking a token and holding the result: the model, the prompt of the run, the tab and a short description of the change */
+  modelId: string; prompt: number[]; tab: ExpTab; label: string
 }) {
+  useTrack()
   const t = useT()
   const te = t.exp
   const tc = t.cmp
@@ -345,14 +353,19 @@ export function ScoreView({ scores, title, legBase, legOther, note, colBase, col
   useEffect(() => setSel(biggest), [scores, biggest])
   const s = scores[sel]
   const meanKL = scores.reduce((a, x) => a + x.kl, 0) / (scores.length || 1)
+  const tid = trackedId(modelId)
+  const held = heldFor(modelId)
+  const showHeld = !!held && held.scores !== scores
   return (
     <>
+      <HoldCard scores={scores} modelId={modelId} prompt={prompt} tab={tab} tabName={x => te.tabs[x as ExpTab] ?? x} label={label} sel={sel} />
       <div className="pn">
-        <p className="h">{title}<span className="leg"><i style={{ background: 'var(--B)' }} />{legBase} <i style={{ background: 'var(--R)' }} />{legOther}</span></p>
+        <p className="h">{title}<span className="leg"><i style={{ background: 'var(--B)' }} />{legBase} <i style={{ background: 'var(--R)' }} />{legOther}{showHeld && <> <i className="hmleg" />{t.hold.legHeld}</>}</span></p>
         <div className="pbars">
           {scores.map((x, i) => (
             <button key={i} className={'pb' + (i === sel ? ' sel' : '')} onClick={() => setSel(i)} title={`#${i + 1} “${showToken(x.target)}”: ${pct(x.pBase)} → ${pct(x.pAbl)} (${tc.pts(ptsDiff(x))}) · ${rankLine(tc, x)} · KL ${x.kl.toFixed(3)}`}>
-              <span className="bars2"><i style={{ height: `${Math.max(1, x.pBase * 100)}%` }} /><i style={{ height: `${Math.max(1, x.pAbl * 100)}%` }} /></span>
+              <span className="bars2"><i style={{ height: `${Math.max(1, x.pBase * 100)}%` }} /><i style={{ height: `${Math.max(1, x.pAbl * 100)}%` }} />
+                {showHeld && (() => { const m = heldMark(modelId, scores, i); return m === null ? null : <em className="hm" style={{ bottom: `${m}%` }} /> })()}</span>
               <b><TokText id={x.target} noLabel /></b>
               <small>{pct(x.pBase)}<br />{pct(x.pAbl)}<br />KL {x.kl.toFixed(2)}</small>
             </button>
@@ -362,18 +375,19 @@ export function ScoreView({ scores, title, legBase, legOther, note, colBase, col
       </div>
       {s && (
         <div className="pn">
-          <p className="h">{te.position(sel + 1, showToken(s.target))}<span id="posDiff">{pct(s.pBase)} → {pct(s.pAbl)} ({tc.pts(ptsDiff(s))}) · {rankLine(tc, s)} · KL {s.kl.toFixed(3)} · {te.temp1}</span></p>
+          <p className="h">{te.position(sel + 1, showToken(s.target))}<span id="posDiff">{pct(s.pBase)} → {pct(s.pAbl)} ({tc.pts(ptsDiff(s))}) · {rankLine(tc, s)} · KL {s.kl.toFixed(3)}<Info k="kl" /> · {te.temp1}</span></p>
           <div style={{ overflowX: 'auto' }}><table className="t5">
             <thead><tr><th>{te.rank}</th><th>{colBase}</th><th className="n">p</th><th>{colOther}</th><th className="n">p</th></tr></thead>
             <tbody>{s.baseTop.map((b, i) => {
               const o = s.ablTop[i]
-              return <tr key={i}><td>{i + 1}</td><td className={b.id === s.target ? 'tg' : ''}><TokText id={b.id} focusable /></td><td className="n">{pct(b.p)}<OtherSide tc={tc} e={b} abl /></td>
-                <td className={o.id === s.target ? 'tg' : ''}><TokText id={o.id} focusable /></td><td className="n">{pct(o.p)}<OtherSide tc={tc} e={o} /></td></tr>
+              return <tr key={i}><td>{i + 1}</td><td className={(b.id === s.target ? 'tg' : '') + (b.id === tid ? ' trk' : '')}><TokText id={b.id} focusable /> <TrackBtn id={b.id} modelId={modelId} /></td><td className="n">{pct(b.p)}<OtherSide tc={tc} e={b} abl /></td>
+                <td className={(o.id === s.target ? 'tg' : '') + (o.id === tid ? ' trk' : '')}><TokText id={o.id} focusable /> <TrackBtn id={o.id} modelId={modelId} /></td><td className="n">{pct(o.p)}<OtherSide tc={tc} e={o} /></td></tr>
             })}</tbody>
           </table></div>
           <p className="muted small" style={{ margin: '6px 0 0' }}>{tc.tableNote}</p>
         </div>
       )}
+      <TrackTable scores={scores} modelId={modelId} sel={sel} onSel={setSel} colBase={colBase} colOther={colOther} />
     </>
   )
 }

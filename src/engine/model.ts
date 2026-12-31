@@ -50,6 +50,8 @@ export interface Step {
   gpu?: { passMs: number }
   /** the op's formula was replaced by an edited one (Debugger) */
   edited?: boolean
+  /** the edited expression this op ran with (the run's edits can change between steps) */
+  editExpr?: string
 }
 
 /**
@@ -369,9 +371,10 @@ export abstract class LanguageModel {
    */
   embedNoise: ReadonlyMap<number, Float32Array> | null = null
   /**
-   * Edited formulas of this run (Debugger), at most MAX_EDITS, never two on the same op of a block. Set before the
-   * first forward pass, never changed during a run. Only the CPU path applies them: the session never prepares a GPU
-   * pass while an edit is set.
+   * Edited formulas of this run (Debugger), at most MAX_EDITS, never two on the same op of a block. The session may
+   * replace them between two ops of a pass (an edit applied mid-run): each op reads them when it is computed. Only the
+   * CPU path applies them: the session never prepares a GPU pass while an edit is set, and replaces them only between
+   * passes when the current pass came from the GPU.
    */
   edits: readonly FormulaEdit[] = []
   /** inputs of one value of an edited formula */
@@ -472,11 +475,13 @@ export abstract class LanguageModel {
 
   /** Edited attention scores of the new rows: variables s (the score Q·K/√d) and d (head size). Masked cells stay −∞. */
   protected editScores(l: number, p0: number, n: number, nHead: number, hd: number, scores: Float32Array[][]): boolean {
-    const fn = this.editFn('scores', l)
-    if (!fn) return false
+    const e = editFor(this.edits, 'scores', l)
+    if (!e) return false
+    const fn = e.fn
     const v = this.editVars
     v[1] = hd
     for (let h = 0; h < nHead; h++) for (let i = p0; i < p0 + n; i++) {
+      if (e.heads && !e.heads.includes(h)) continue
       const row = scores[h][i]
       for (let j = 0; j <= i; j++) {
         v[0] = row[j]
@@ -490,7 +495,7 @@ export abstract class LanguageModel {
 
   /** Mark a step whose op ran with the edited formula. */
   protected edited(s: Step, yes: boolean): Step {
-    if (yes) s.edited = true
+    if (yes) { s.edited = true; s.editExpr = editFor(this.edits, s.kind, s.layer)?.expr }
     return s
   }
 
@@ -747,13 +752,14 @@ export abstract class LanguageModel {
       for (let h = 0; h < nHead; h++) for (let ii = 0; ii < n; ii++) probs[h][p0 + ii] = pre.slice((h * n + ii) * T, (h * n + ii + 1) * T)
       return false
     }
-    const fn = this.editFn('softmax', l)
+    const e = editFor(this.edits, 'softmax', l)
     const v = this.editVars
     // hideFirst: queries after the first see positions 1..i only (position 0 keeps weight 0)
     for (let h = 0; h < nHead; h++) for (let i = p0; i < p0 + n; i++) {
       const pr = new Float32Array(this.T)
       const from = this.hideFirst && i > 0 ? 1 : 0
       pr.set(scores[h][i].subarray(from, i + 1), from)
+      const fn = e && (!e.heads || e.heads.includes(h)) ? e.fn : null
       if (fn) for (let j = from; j <= i; j++) {
         v[0] = pr[j]
         const r = fn(v)
@@ -763,7 +769,7 @@ export abstract class LanguageModel {
       softmaxInPlace(pr.subarray(from, i + 1))
       probs[h][i] = pr
     }
-    return !!fn
+    return !!e
   }
 
   /** Final norm → logits → probabilities → sampled token (the last four ops of every pass). */
@@ -805,6 +811,13 @@ export abstract class LanguageModel {
 
   /** Logit lens: what would the model predict if the residual stream at (layer, pos) went straight to the output? */
   logitLens(layer: number, pos: number, k = 5): { ids: number[]; probs: number[] } {
+    const logits = this.logitLensDist(layer, pos)
+    const ids = topIndices(logits, k)
+    return { ids, probs: ids.map(i => logits[i]) }
+  }
+
+  /** The whole distribution the logit lens reads at depth `layer` (0 = embedding) and position `pos` (temperature 1). */
+  logitLensDist(layer: number, pos: number): Float32Array {
     const { nEmbd: d, nVocab } = this.cfg
     const x = this.residualRows(layer).row(pos)
     const h = new Float32Array(d)
@@ -812,8 +825,7 @@ export abstract class LanguageModel {
     const logits = new Float32Array(nVocab)
     unembed(h, this.outputMatrix(), nVocab, d, logits)
     softmaxInPlace(logits)
-    const ids = topIndices(logits, k)
-    return { ids, probs: ids.map(i => logits[i]) }
+    return logits
   }
 }
 

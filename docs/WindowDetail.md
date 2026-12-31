@@ -24,6 +24,7 @@ Other languages: [Español](WindowDetail.es.md) · [简体中文](WindowDetail.z
   - 0-3. Notation
   - 0-4. List of pages
   - 0-5. How the pages relate (the session and following the debugger)
+  - 0-6. Definitions of the measures
 - [1. Parts shared by every page](#1-parts-shared-by-every-page)
   - 1-1. Overall window layout
   - 1-2. Top bar
@@ -150,6 +151,46 @@ The tabs of the pages marked "No" are grey and cannot be pressed until the model
 - **Stepping**: step commands can be given from three places: the Debugger toolbar, the buttons of the debug status bar (on pages other than the Debugger), and the keyboard (on the Debugger, Network, 2D, 3D, Weights and Analysis pages). Wherever the command comes from, the same session moves on.
 - **Experiment settings**: the factors set in the "Switch off or scale parts" tab of the Experiment page also apply to runs started from Home (2-4). Steering applies only to runs started with "Open in Debugger" on the Experiment page.
 
+### 0-6. Definitions of the measures
+
+Values on several pages have a small **ⓘ** next to them. Hovering over it (or focusing it with Tab) shows a one-line definition; clicking it opens the help at the matching definition below. The one-line definitions are the first sentence of each entry.
+
+#### Answer restored (recovery)
+
+How much of the gap in the logit difference of the two answers, from the broken run to the clean run, came back: (LD of the patched run − LD of the broken run) / (LD of the clean run − LD of the broken run), where LD = logit of the clean answer − logit of the other answer. 100% = fully restored; above 100% means the patched run went past the clean run; below 0% means it moved the other way. Shown on the "Swap in values (patching)" tab. With the direction "break" the same formula measures how much was broken.
+
+#### KL divergence
+
+How different two next-token distributions are, in nats: KL(p ‖ q) = Σ p log(p / q), where p is the unmodified run and q the changed run (q is floored at 10⁻¹² so a token the changed run rules out does not give infinity). 0 = identical. It is not symmetric: KL(p ‖ q) and KL(q ‖ p) differ. Shown in the per-position comparisons of the Experiment page.
+
+#### Entropy
+
+How spread out a distribution is, in nats: H(p) = −Σ p log p. 0 = one token is certain; the largest value is log(vocabulary size) when every token is equally likely (about 10.8 for GPT-2). Used in the explanations and lessons; the app does not show it as a number.
+
+#### Logit
+
+The raw score of a token before Softmax: the final normalised residual vector times the token's row of the output matrix (plus nothing else: both models have no output bias). Only differences between logits matter: adding the same number to every logit gives the same probabilities. Shown in the Debugger's logits view.
+
+#### Cosine similarity
+
+How alike the directions of two vectors are: cos = a·b / (|a| |b|). 1 = same direction, 0 = unrelated (at right angles), −1 = opposite. The lengths of the vectors do not count. Shown on the "Position" tab and on the "Residual trajectory" tab.
+
+#### L2 norm (vector length)
+
+The length of a vector: |x| = √(Σ xᵢ²). Shown as the length of the steering vector and of the residual stream on the "Add a direction (steering)" tab.
+
+#### Attention weight
+
+How much a query position reads each earlier position: one row of Softmax(Q Kᵀ / √d_head) with the causal mask. The weights of a row add up to 1. Shown on the 3D page (KV spiral, 2D views).
+
+#### Value share
+
+Share of a head's output that comes from each cached position: wⱼ · |Vⱼ| / Σₖ wₖ · |Vₖ|, where w is the attention weight and |V| the length of the position's value vector. A large weight on a short value adds little to the output. Shown as the green bars of the 2D Arcs view.
+
+#### Temperature
+
+The number the logits are divided by before Softmax: p = Softmax(logits / T). Below 1 sharpens the distribution, above 1 flattens it; 0 always takes the top token (greedy). The comparisons of the Experiment page are always measured at temperature 1. Set on Home (2-7).
+
 ---
 
 ## 1. Parts shared by every page
@@ -202,6 +243,7 @@ While auto step is on (1-4), the whole window has an orange frame, and the backg
 | Logs | Tab | — | Opens Logs. Can always be pressed |
 | Settings | Tab | — | Opens Settings. Can always be pressed |
 | Source name (the last part of the model status) | Link | — | Opens the Settings page. Tooltip "Show the full paths and URLs of the model files" |
+| Defaults / Changed (N) | Button | Defaults | Shown once the model has loaded. How many run conditions differ from the loaded model's defaults; opens their list with the reset (below). Tooltip "Run conditions that differ from this model’s defaults. Click to see them and to reset them." |
 | Compute device ("Compute: CPU (JavaScript)", "Compute: GPU", …) | Button | Compute: CPU (JavaScript) | Opens the Settings page. The text and colour depend on the compute device (below). Tooltip: the GPU's name or the reason the CPU computes, then "Where the math runs. Click to change it in Settings." |
 | EN / ES / 中文 / 日本語 | Choice buttons | At first chosen from the browser's language; after that, the language last chosen | Switches the UI language (below) |
 | ? Help | Button | Closed | Opens or closes the help panel (below). Tooltip “Help: what each screen shows, search, installing, license (F1)” |
@@ -260,7 +302,25 @@ Shown on every page. With GPU picked (11-7) it is highlighted, so it is always c
 | GPU picked, but the GPU failed during the current run (the run went on with the CPU) | "GPU error: CPU in use" on a yellow background |
 
 - The blue and yellow versions never shrink to "…" when the bar is narrow.
-- The grey CPU version is hidden when the window is 1,580 px wide or less, so it is never cut down to a letter or two; the Settings page still shows the compute device. At 1,800 px or less, the **? Help** button shows only its "?" (the tooltip still names it).
+- The grey CPU version is only "CPU" when the window is 2,400 px wide or less. At 1,800 px or less, the **? Help** button shows only its "?" and the **Recording** switch only its dot (the tooltips still name them), so the model name keeps its room. The model name is never cut to "…" in a window 820 px wide or more: the parameters and the source give way first, and if the name still does not fit, the right side of the bar moves to a second row.
+
+#### Run conditions (Defaults / Changed)
+
+The button left of the compute device says **Defaults** (grey), or **Changed (N)** (yellow) when N conditions differ from the loaded model's own defaults. Settings kept from an earlier visit still apply after a restart, so this shows at a glance whether a run uses them.
+
+| Counted | Applies to |
+| --- | --- |
+| The six generation settings of Home; for SmolLM2 also the prompt format and the system message | Every run, also from Home |
+| Every head, attention layer and MLP that is switched off or scaled (one each) | Every run, also from Home |
+| The options of each Experiment tab, the formulas switched on in What if, and a direction handed over from Find a direction | Experiment page only |
+| The formulas switched on in the Debugger | This Debugger run only |
+
+- Not counted and never reset: the prompt, the compute device (one choice for all models), and display settings such as the language, the layout, the 3D views and the open Experiment tab.
+- A click opens the list **Run conditions** with the model and the compute device in use, and for each condition its name, **Default**, **Now** and **Applies to**. For the system message only the number of characters is shown; **Show the text** opens it.
+- **↺ Reset this model’s conditions** asks once more under the list, then puts everything in it back. Edited formulas are switched off, not deleted. The prompt, the experiment log, the settings of other models, the display settings and the compute device stay. A run that has already started keeps its conditions; the defaults apply from the next run, and also after a restart.
+- `Esc`, **Close** or a click outside closes the list.
+- **Notice at start-up**: when the settings restored from the last visit differ from the defaults, "Your last settings were restored: changed (N)" appears at the bottom right with **Details** (opens the list) and ✕. It goes away after 8 seconds, but stays while the mouse is on it. With the defaults nothing is shown.
+- The warning about parts switched off next to Home's Start buttons is shown as before.
 
 #### Help
 
@@ -278,6 +338,10 @@ The **? Help** button at the right end of the bar opens the help panel on the ri
 
 - Keys: `F1` opens or closes the help, `Ctrl`+`K` (`⌘`+`K`) opens it with the search box focused, `Esc` inside the panel closes it.
 - The text is the same as these documents (`docs/WindowDetail*.md` and `docs/MANUAL*.md`) in the UI language; it is loaded the first time the help opens.
+
+#### Recording mode
+
+**Recording** (Toggle, also Alt+R) and **▾** (Button) sit left of the language switch. Recording mode is for lessons and screen recordings: it hides the CPU / memory / GPU meter and its drawer, the first line of the bottom status bar (version and last actions), small grey helper text and hints under controls, and the 3D "what a click does" hints. The model name, the parts switched off or changed, warnings, errors and the "recalculating" notes stay. Nothing about the run or the settings changes. The ▾ menu has two checkboxes that apply while recording mode is on: **No tooltips** (on by default: the browser's hover tooltips and the 3D tooltips are not shown) and **Larger numbers** (headings, probabilities and tables a little larger). The choice is kept in the browser.
 
 ### 1-3. Context gauge
 
@@ -889,6 +953,30 @@ Format of the list in the tag:
 | Load local .safetensors… | Button | Opens a file picker (showing only `.safetensors`). Loads the chosen file and decides from the weight names whether it is in GPT-2 or SmolLM2 (Llama) form. In SmolLM2 form, `config.json` and `tokenizer.json` are read from SmolLM2-135M-Instruct. The source becomes "file chosen on Home". The current session is discarded |
 | Clear browser cache | Button | Deletes every model file saved in the browser cache. The loaded model stays in memory |
 
+#### Safety check of the model files
+
+Every file is checked each time it is read, before any of its values are used. For GPT-2 this took about 0.6 seconds more in our measurement; it depends on the PC.
+
+| Check | What it looks for |
+| --- | --- |
+| Source | Downloads come from one fixed version on Hugging Face, not from whatever is newest |
+| Fingerprint | The SHA-256 of the file must equal that of the published file |
+| Structure | No hidden, extra or missing data, and only the weights this kind of model has |
+| Numbers | No NaN or infinity (skipped when the fingerprint matches) |
+
+The result is a mark on the model's card. The Settings page has the details (11-6).
+
+| Mark | Meaning | What happens |
+| --- | --- | --- |
+| ✓ Verified | Every file is the published one | The model loads as usual |
+| ! Unregistered | The file is well-formed, but nobody can say who made it | For a file you chose, "Use (file name)?" asks first. "Use it anyway" loads it. "Cancel" (also Esc) loads nothing, and a button offers the published model |
+| × Blocked | The file did not pass a check | Loading stops. A red box gives the reason and how to replace the file |
+
+- The button in the red box depends on where the file came from: "Delete and load again" for the browser cache (it asks before downloading), and "Retry" for a file in `public/models`, after running the `npm run download-model` command shown there with `--replace`.
+- A file you chose that is blocked is never used. The mark is not put on the card, because the published model itself is fine.
+- The fingerprint can only be calculated on localhost or HTTPS. Elsewhere, files count as unregistered.
+- "Verified" means that the file is the one the publisher released. It does not judge what the model writes.
+
 ### 2-7. ④ Generation settings
 
 Six number fields and one button, in one row to the right of the "Prompt" heading (on a narrow window they wrap onto more lines, under the heading). These settings affect only the "Probabilities" and "Sampling" ops at the end of the computation. The computation up to the logits does not change.
@@ -1348,13 +1436,13 @@ Choosing a cell in the centre table, or pressing a chip under "Largest dimension
 
 | Element | Content |
 | --- | --- |
-| Chips | The prompt and generated tokens (1-10). Generated tokens have a green frame |
+| Chips | The prompt and generated tokens (1-10). Generated tokens have a green frame. Three rows of chips are shown; with more, scroll. It follows new tokens while the bottom is visible |
 | "? next" chip | At the end while generation has not finished |
 | Pressing a chip | Selects that token's row in the centre table and switches the Watch and "Largest dimensions" to that row. The chosen row is kept as the run steps on (if the number of rows changes, it moves to the bottom row) |
 
 #### Answer so far (in chat template runs, after at least one token has been generated)
 
-Heading "Answer so far". The generated answer as text, without special tokens. It scrolls when taller than about 5 lines. While the bottom is visible, it scrolls to the bottom automatically as tokens are added.
+Heading "▸ Answer so far". Folded at first, because the chips above show the same tokens. Press the heading to open or fold it; the choice is kept until the app is reloaded. When open: the generated answer as text, without special tokens. It scrolls when taller than about 5 lines. While the bottom is visible, it scrolls to the bottom automatically as tokens are added.
 
 #### Op timeline
 
@@ -1464,7 +1552,7 @@ The formula is computed for **each value separately** (element-wise), so the res
 
 | Part | Content |
 | --- | --- |
-| Variants | **Original formula** and the variants of the op. Pressing one puts its formula in the box (it is applied only with the Apply button) |
+| Variants | **Original formula** and the variants of the op. Pressing one puts its formula in the box (it is applied only with the Apply button). Hovering over one shows its formula. When the number on the button is not the one in the formula (Temperature 0.5 gives `s * 2`, because dividing by 0.5 is the same as multiplying by 2), the hover text and a line under the formula box say why |
 | Sliders | Shown under the variants for a variant with a slider (α, β, c). Moving one writes its value into the formula box; the formula is still applied only with Apply |
 | Formula box | `g =` and so on on the left, the right-hand side in the box. At most 120 characters |
 | Check line | Green "OK: this formula can be used." or a red message with the character position, the formula repeated with the wrong character marked |
@@ -1472,8 +1560,10 @@ The formula is computed for **each value separately** (element-wise), so the res
 | Names | The names of this op with their meaning |
 | Functions | `relu gelu silu sigmoid tanh exp log sqrt abs sin cos min max clip pi` (`min`/`max` take 2 values, `clip(x, lo, hi)` 3) |
 | Where | For ops inside a block: This block (N) or All blocks |
+| These blocks / Heads (v1.1) | **These blocks**: a list of blocks such as `0-3, 7` (numbers and ranges separated by commas; one block is the same as This block, every block the same as All blocks). **Heads** (Attention scores and Softmax only): the query heads that use the edited formula, such as `0, 3`; empty = every head. A wrong list is shown in red and the buttons cannot be pressed. Edits of the same op cannot share a block, whatever their heads |
 | ▶ Apply and run from the start | Puts the edited formula in the **Modified formulas** list, switched on (an entry for the same op and place is replaced), and runs the same prompt and settings again from the first token with every switched-on edit; it stops at this op of the first token. Breakpoints and Experiment changes of the run are kept. Refused with a red line under the buttons when 6 edits are on already, or when a switched-on edit changes the same op in an overlapping place (for example All blocks and Block 5): switch that one off first. Applying the original formula is the same as Back to the original formula |
 | ＋ Apply only | Puts the edited formula in the list, switched on, the same way, but does not run again: the row is marked "not applied yet" and the panel says "In the list, not applied yet: …". Add up to 6 edits this way and press **▶ Apply and run from the start** in the list once. Same limits and refusals as Apply. With the original formula, it switches this op's edit off in the list |
+| ▶ Apply from here | Puts the edited formula in the list, switched on, the same way, and keeps this run: every op computed from now on uses the switched-on formulas (see "Applying mid-run" below). Same limits and refusals as Apply. Greyed out while the run is computing and after it has ended (its tooltip then says to run again from the start). With the original formula, it switches this op's edit off from here |
 | ↺ Back to the original formula | Switches off the edit that changes this op here (it stays in the list) and runs again from the start; the other edits stay on (only when this op is edited) |
 
 Refused formulas: empty, too long, unknown name or function, a function without brackets or with the wrong number of values, brackets that do not match, two values without an operator, badly written numbers, more than 80 parts or 24 levels of brackets. The formula is read by the app's own parser; no JavaScript is run.
@@ -1485,12 +1575,27 @@ Up to **6 edits** can be on at the same time; an edit of All blocks counts as on
 | Part | Display and action |
 | --- | --- |
 | Heading | **✎ Modified formulas**, **N / 6 on**, and while the list differs from this run, the amber line "Not applied yet: this run still uses the formulas before your changes. Apply to run again from the start." |
+| Folded to one line | While every entry is off and this run uses the original formulas, only the line **▸ ✎ Modified formulas**, **0 / 6 on** and "All edits are off: this run uses the original formulas." is shown, so the current op gets more height. Press the heading to open the list with its buttons, and again (**▾**) to fold it. A new run folds it again. It is always open while an entry is on or this run uses an edit or used one earlier (its texts stay in view) |
 | ▶ Apply and run from the start | Runs again from the first token with the switched-on entries and stops at the first edited op. Greyed out while nothing is pending |
+| ▶ Apply from here | Uses the switched-on entries in this run from the next op computed, without running again. Greyed out while nothing is pending, while the run computes, and after it has ended |
 | ↺ Switch all off and run | Switches every entry off (they stay in the list) and runs again from the start with the original formulas |
-| A row | ON/OFF checkbox, op name · where (Block N, All blocks, nothing outside the blocks), original formula → edited formula (orange), "not applied yet" when the row differs from this run, ✎ (edit the formula in the row: Enter or Keep, Esc or Cancel; the original formula itself is refused) and ✕ (delete). A switched-off row is dimmed and keeps its formula |
+| A row | ON/OFF checkbox, op name · where (Block N, All blocks, nothing outside the blocks), original formula → edited formula (orange), "not applied yet" when the row differs from this run, ✎ (edit the formula in the row: Enter or Keep, Esc or Cancel; the original formula itself is refused) and ✕ (delete). A switched-off row is dimmed and keeps its formula. Where shows a block list as "Blocks 0–3, 7" and heads as "· heads 0, 3". The formulas are typeset for reading (names in italics, · for ×, a fraction bar for /, √ with a bar, raised exponents); the tooltip shows them as typed |
 | Switching a row on | Refused with a red line under the row when 6 entries are on already ("At most 6 edits can be on at the same time. Switch one off first.") or when another switched-on entry changes the same op in an overlapping place ("This op is already changed by another edit that is on (…). Switch that one off first."). The current settings stay as they are |
 
 Switching, editing and deleting rows changes only the list; the run changes when **▶ Apply and run from the start** is pressed. The edits do not depend on each other's order: each op uses its own formula, and an op changed by one edit feeds the next op as usual. The Original column, text and difference always compare with the model with no edit at all.
+
+#### Applying mid-run
+
+**▶ Apply from here** (in the panel or in the list) changes the formulas of the run under way instead of starting again. The first op computed after the press is the first one with the new formulas: an op still ahead in the current token uses them in this token, an op already passed uses them from the next token. The steps already computed stay as they were, and so do the keys and values cached for earlier tokens (attention of later tokens still reads them), so the result can differ from **▶ Apply and run from the start** with the same formulas. Stepping back with ◀ Back shows the stored steps: the change applies from the first op not computed yet.
+
+| Place | Display |
+| --- | --- |
+| Modified formulas (under the list) | One amber line per change: "⇢ Changed mid-run: N edits on from Token #T · Block B · Op." ("all edits off" when every edit was switched off), then "The steps computed before it, and the keys and values cached for earlier tokens, keep the formulas they were computed with: the result can differ from a run from the start." |
+| First change of a run | The original model is brought up to the current step first (it computes the tokens so far): the list shows "Preparing the original model for comparison (computing the tokens so far)…" and the buttons are greyed out until it is done. From then on the comparison (Edited / Original / Difference, Original column, both texts) works as in a run edited from the start; the steps before the change are the same in both |
+| A step computed before the change | The formula box shows the formula the step was computed with, and the amber line "This step was computed before the formulas were changed mid-run: it shows the formula it was computed with." when the op has another formula now |
+| Status bar | **✎ Modified** with "(from Token #T · Block B · Op)" for the last change |
+| GPU picked | A token being computed on the GPU cannot change in the middle: that token keeps the GPU's results, the change starts at the next token, and the run continues on the CPU. The change line adds "That token was computed on the GPU, so the change starts at the next token, on the CPU." |
+| Logs | session: "Formulas changed mid-run: N edited, from token #T op K" with the formulas and the device |
 
 #### During an edited run
 
@@ -1502,9 +1607,9 @@ Switching, editing and deleting rows changes only the list; the run changes when
 | Above the body | **Show: Edited / Original / Difference** and "Compared with the original formula: largest change …, mean change … (…% of the original size)." or "Same values as with the original formula." The original model runs in lockstep on the same tokens, so every op can be compared. Difference is edited − original (not for Probabilities and Sampling) |
 | Network (call stack) | An orange **EDIT** tag on the edited op, and a small orange bar on every op (and block row) whose output differs from the original; its tooltip gives the size of the change |
 | Next-token candidates | T=1 · edited / original: the right column is the probability with the original formula on the same text |
-| Bottom status bar | **✎ Modified** (with **×N** when N edits are on) and each edit as where · op name · edited formula, separated by `\|` (orange), next to the run’s settings; the tooltip lists them one per line. The log records the run as "New run (Modified: N formula(s) edited)" with the edits. While the list differs from the run, also **✎ N on, not applied yet** (yellow), and under the list "This run uses the original formulas. N edits are on but not applied yet: …" when the run has no edit |
+| Bottom status bar | **✎ Modified** (with **×N** when N edits are on) and each edit as where · op name · edited formula, separated by `\|` (orange), next to the run’s settings; the tooltip lists them one per line. The log records the run as "New run (Modified: N formula(s) edited)" with the edits. While the list differs from the run, also **✎ N on, not applied yet** (yellow), and under the list "This run uses the original formulas. N edits are on but not applied yet: …" when the run has no edit. After **✎ Modified** the page says whether it uses the edited run: "used on this page" (green) on Debugger, Network, 2D, 3D and Analysis; "a new run from Home uses the original formulas" on Home; "not used here (the What if tab has its own list)" on Experiment; "the weights do not change" on Weights |
 | Top bar, GPU picked | **GPU set: CPU while a formula is edited** (yellow). An edited formula is computed on the CPU only; the banner says so too. Back to the original formula, the GPU is used again |
-| Experiment page | "Formula edits from the Debugger are not applied here: Experiment always uses the original formulas." at the right of the tabs |
+| Experiment page | "Formula edits from the Debugger are not applied here: Experiment always uses the original formulas (the What if tab has its own list of edits)." at the right of the tabs (not on the What if tab, 9-29) |
 
 If the formula gives NaN or ±∞ anywhere, the run stops and the status says "The edited formula gave a value that is not a number (NaN or ∞) at block N op".
 
@@ -2719,6 +2824,14 @@ Columns computed once are kept; when a new token is generated, only the new colu
 
 A cell whose top guess is a special token (`<|endoftext|>`, `<|im_end|>` …) has a dotted frame but no label (the cells are narrow). Hovering over the token shows its ID and meaning. The "Top 5 for the hovered cell" list shows the label as in the Debugger (3-10).
 
+#### Tracking one token
+
+The **Track one token** card in the right column (under the top 5) takes one token: type it (a leading space is part of the token, so ` Ottawa` and `Ottawa` differ; `#N` picks token id N) and press **Track** or Enter, or press **⌖** next to a token of the top 5. More than one token gives an error that says how many tokens the text is. While a token is tracked:
+
+- every cell shows **⌖N**, the token's rank over the whole vocabulary at that depth and position;
+- a table shows, for the picked column (the last one at first; click a column heading to pick another), each depth (0 = embedding, n = after block n − 1, last = output) with the token's probability and rank. Below 0.01% the probability shows as "<0.01%" (not zero), and the rank says how far down it is;
+- **Stop tracking** ends it. The tracked token is shared with the Experiment page (9-7) and is dropped when another model is loaded.
+
 ### 8-5. All attention heads
 
 #### Layout
@@ -2796,6 +2909,8 @@ The Experiment page intervenes in the model's computation and shows how the gene
 | Position | Put the same word at other positions, swap the word order, and see how the model stores positions | None: the same word at several positions, two word orders, and the position embeddings or RoPE in 3D (9-23) |
 | Tokenization | See how ways of writing the same thing are cut into tokens, and feed a text cut the unusual way | None: runs each way of writing once; can feed a text as unusual tokens (9-26) |
 | Sampling | Generate from the same prompt many times with up to three sampling settings and compare what comes out | None: only the sampling settings and seeds change (9-22) |
+| Distillation | Two students (vectors of scores) learn the model's next-token distribution on one prompt: one from its top answer only, one from the whole distribution | None: the model is only read once (9-28) |
+| What if (formulas) | Change formulas of the model and compare with the original model: texts, next-token KL, entropy and rank, the inside of the model, a sweep of one number | Formulas of chosen ops, in one block or all blocks (9-29) |
 
 ### 9-2. When it is shown, and common rules
 
@@ -2824,7 +2939,7 @@ The Experiment page intervenes in the model's computation and shows how the gene
                                                                      ⤓ Save CSV  Copy table  ⤓ Save log (n)  Clear log
 ```
 
-The tabs are in five groups, in learning order, each in a frame with a small heading: **Switch parts off**, **Directions**, **Read the inside**, **Input** and **Output**. A group with no tab yet (Output) is not shown. When the row is too narrow, whole groups wrap to the next line. In a window up to 600 px wide (a phone), a **Group** drop-down (each group with its number of tabs) replaces the headings and only the tabs of the chosen group are shown; picking a group opens its first tab. While a run is going, the drop-down and the other tabs cannot be used.
+The tabs are in seven groups, in learning order, each in a frame with a small heading: **Switch parts off**, **Change formulas**, **Directions**, **Read the inside**, **Input**, **Output** and **Train a student**. A group with no tab yet (Output) is not shown. When the row is too narrow, whole groups wrap to the next line. In a window up to 600 px wide (a phone), a **Group** drop-down (each group with its number of tabs) replaces the headings and only the tabs of the chosen group are shown; picking a group opens its first tab. While a run is going, the drop-down and the other tabs cannot be used.
 
 The toolbar and the area below it depend on the chosen tab.
 
@@ -3015,7 +3130,7 @@ Switched off: heads 9.6, 9.9, 10.0
 | Element | UI text | Content |
 | --- | --- | --- |
 | Heading | Generated text | — |
-| Right of the heading | "the two texts are the same" or "the texts differ from token #2 (red)", and the time taken (seconds) | — |
+| Right of the heading | "the two texts are the same" or "the texts differ from token #2 (red)", and the time taken (seconds). With GPU picked on Settings: " · GPU" (blue) when the GPU computed it, or " · CPU (the GPU failed)" (yellow) when the GPU failed during the job and the CPU finished it. | — |
 | Label of row 1 | Unmodified | The tokens generated by the unmodified model |
 | Label of row 2 | Parts off (when every factor is 0) / Changed (when some factor is not 0) | The tokens generated by the model with factors applied |
 | Chip colours | — | The first differing token is red. Tokens before it, the same in both, share one colour. Tokens after it are shown as distinct |
@@ -3076,11 +3191,19 @@ The result column of every tab (Switch off or scale, Patching, Steering, Attribu
 | --- | --- |
 | Recomputing with a result already shown | Blue notice "Recalculating… The result below is the previous one." and the previous result dimmed |
 | Patching and Occlusion (their result fills in as they run) | "Calculating… The result fills in as it runs." (not dimmed) |
-| Cancelled | Orange notice "This run was cancelled. The result below is the previous one." (Patching / Occlusion: "… The result below is incomplete.") |
-| Failed | The error, and "This run failed. The result below is the previous one." (Patching / Occlusion: "… is incomplete.") |
+| Cancelled | Orange notice "This run was cancelled. The result below is the previous one." (Patching / Occlusion / a What if sweep that has filled in some values: "… The result below is incomplete.") |
+| Failed | The error, and "This run failed. The result below is the previous one." (Patching / Occlusion / a What if sweep that has filled in some values: "… is incomplete.") |
 | Finished | No notice |
 
 For screen recording and automation the column element (`.respane`) has `data-result-state` = `empty` (never run), `running`, `fresh`, `stale` (inputs changed since), `cancelled` or `error`, `data-run-id` (the number of runs of that tab started so far; +1 at the start of each run) and `aria-busy` while running. A run has finished when `data-run-id` has gone up and `data-result-state` is `fresh`.
+
+#### Tracking one token
+
+Under the top 5, the **Track one token** card works as on the logit lens (8-4): type a token or press **⌖** next to any token of the top-5 table. For every position, a table shows the token at that position, the tracked token's probability and rank (whole vocabulary, temperature 1) in the unmodified run and in the changed run, the change in points and, when a result is held, its probability and rank in the held result. Click a row to pick that position. The same card is under the comparison of the Steering tab (9-13). Results made before this version show "Run it again to track a token".
+
+#### Holding a result
+
+**Hold this result** (Button, above the bars) keeps the result shown in memory (one only; not saved, lost on reload). While a result is held, a dashed card above the bars shows **Held:** with its description (the change and the first token's probability), **Hold this one instead** and **Release**. For the position picked it shows "#N "token": held p → now p (± pts)" and the ranks; a yellow line on each bar marks the held probability of that position's token. When the held result read another input text, the card says "This result read a different input text from the held one". A held result from the other tab (switch off ↔ steering) is marked with its tab. Loading another model releases it and says so once.
 
 ### 9-8. "Switch off or scale parts": Open in Debugger
 
@@ -3133,7 +3256,7 @@ Network, 2D, 3D and the mini network diagram also mark the changed parts (1-9, c
 | Temperature 0 | Toggle | On | Shared with the switch-off tab | — |
 | Max output tokens | Number field | 10, range 1 to 200 | Shared with the switch-off tab | — |
 | Open in Debugger | Button | — | 9-14 | While running ("Wait until the run has finished"); not run yet ("Press ▶ Generate at each strength first"); stale results ("A, B, the block, the strengths, the prompt or the settings changed: press ▶ Generate at each strength again first"). Tooltip when it can be pressed: "Step through the run of the picked strength: the step where the vector is added is marked, and the candidates show the strength 0 run next to it" |
-| Status | Display only | — | While running, the stage name and " · token 3 of 10…". After a run, the time taken (for example "4.2 s") | — |
+| Status | Display only | — | While running, the stage name and " · token 3 of 10…". After a run, the time taken (for example "4.2 s"). With GPU picked on Settings: " · GPU" (blue) when the GPU computed it, or " · CPU (the GPU failed)" (yellow) when the GPU failed during the job and the CPU finished it. | — |
 
 #### Experiment (study tabs)
 
@@ -3541,6 +3664,10 @@ Format rules:
 | Safety | A text that starts with = + − or @ gets a leading ' so the spreadsheet does not read it as a formula |
 | Which result | The last finished run of the tab, even if the settings were changed since |
 
+**Copy conditions** (Button) copies the conditions of the result shown as plain text, one `key: value` per line with English keys (the first line, the heading, is in the UI language): app version, commit and build date, model, prompt format (chat or raw, SmolLM2 only), compute device (`compute`: where the result was computed, `GPU`, `CPU` or `CPU (the GPU failed)`; `debugger_device_setting` is added when GPU is picked in Settings), experiment (tab), whether the conditions are those of the result shown or the settings now (no result yet), the input items of block [1] and the change of block [2]. **with input text** (Checkbox, on by default) includes the prompt text, its tokens and token ids; off, only the token count stays. Nothing is sent anywhere.
+
+On the Steering tab the row also shows **Generated n/n · detailed c/m**: texts generated, and detailed comparisons (per-position probabilities) computed out of the non-zero strengths. A strength gets its detailed comparison when it is picked; the CSV holds only those. **Compute the rest** (Button, shown while some are missing) computes the others.
+
 ### 9-23. "Position" tab
 
 Shows how the model knows where a token stands. A transformer reads all tokens at once, so the order has to be added: GPT-2 adds a learned vector for each position (the position embedding, `wpe`, 1024 × 768) to the token's embedding; SmolLM2 has none and instead turns the queries and keys inside attention by an angle that grows with the position (RoPE). The tab does not use the prompt shared with Home: its texts go in as plain text (no chat format).
@@ -3721,6 +3848,88 @@ Results:
 
 ---
 
+### 9-28. "Distillation" tab
+
+Knowledge distillation, level 1. **Teacher = the loaded LLM model. Student = a vector of scores**, one number (a logit) per candidate. Normally the student is a small model too; here a vector stands in for it, for practice, and no second model exists. Two students learn the teacher's next-token distribution on one prompt. The teacher's prediction is read once (one pass of the prompt through a fresh copy of the model, at temperature 1); parts switched off on other tabs and steering do not apply to it, and its weights and the Debugger's run are never changed. Its K most likely next tokens become the candidates. Both students start from the same scores and get the same updates (plain gradient descent, same learning rate): **student A** learns only the teacher's top-1 token (cross-entropy with a one-hot label, temperature 1); **student B** learns the teacher's whole distribution inside the candidates (T² × KL(teacher ‖ student) at the distillation temperature T; its gradient is T × (student − teacher) at T). Learning is not random: the same settings always give the same numbers. Only the word that B adds to the sentence is drawn. The tab is in its own group, **Train a student**.
+
+| Control (UI label) | Type | Default | Effect |
+| --- | --- | --- | --- |
+| ▶ Read the teacher's prediction | Button | — | Runs the prompt once and puts both students at the start (update 0) |
+| Open in Debugger | Button | — | Steps through the teacher's prompt (temperature 0) |
+| Definition box (right of the buttons; below them in a narrow window) | Text, always shown | — | "Teacher = LLM model (name of the loaded model)", "Student = vector of scores (K numbers, one per candidate)", with the K in use, and a line saying that a vector stands in for the small model |
+| Prompt | Prompt box | shared with Home | The prompt (chat or raw format as on Home) |
+| Example | Buttons | — | "List: red dog blue cat red" (the animal list of study S53) · "The capital of France is Tokyo. The capital of France is" (GPT-2 puts Tokyo first: the teacher is wrong, and student A learns only that mistake; with another model loaded the note under the examples makes no claim and says to check whether Tokyo or Paris comes first) |
+| Candidates (K) | Number field | 5 | 2 – 20 |
+| Distillation temperature T | Number field | 1 | 0.1 – 10. Used only while student B learns; it is not the generation temperature of Home and is never used to generate text |
+| Learning rate | Number field | 1 | 0.001 – 10, the same for both students |
+| Starting logit | Number field | 0 | −10 – 10, every candidate in both students (so both start at 1/K each) |
+| Back to the defaults | Button | — | K 5, T 1, learning rate 1, starting logit 0 |
+| +1 update / +10 / +100 | Buttons | — | Updates both students that many times |
+| ▶ Auto / ⏸ Pause | Button | — | One update per frame until paused; leaving the tab pauses it |
+| ↺ Start over | Button | — | Both students back to the starting logits (no new run of the model) |
+
+Changing a setting starts both students over from the teacher's prediction already read (no new run); a value out of range is used at the nearest limit, and a yellow line says which values the students use. The updates stop at 10,000.
+
+**Distilled sentence** (green box in the left column, above the prompt, always shown) and **Next word** (in the Training card). Distil one word, add it to the text, and go on with the next word until the sentence is finished:
+
+| Control (UI label) | Type | Effect |
+| --- | --- | --- |
+| Add A's top word "…", go on → | Button (orange) | Adds student A's most likely token to the text, reads the teacher on the longer text and starts both students over. A copies the teacher's top-1, so using only this button gives the text the teacher writes at temperature 0 |
+| Draw a word with B, go on → | Button (blue) | Draws one word from the teacher's top K (the candidates) and goes on in the same way. The chances are the probabilities student B has learned, which get closer to the teacher's shares inside the candidates with more updates. The draw is not repeatable |
+| ↶ One word back | Button | Takes back the last word; the teacher and the students return as they were, without a new run |
+| Restart the sentence | Button | Takes back all added words |
+
+Both adding buttons need at least one update: before it all candidates are equal. An added word is one token, so a long word can take several steps. Orange words were added by A, blue ones by B; the tooltip gives the student's probability, the updates and the teacher's rank. In raw text the words also go into the prompt box (shared with Home); with the chat template they go into the answer and the question stays as it is. After a full stop, "!", "?" or a line break the page says that the sentence is finished, and you can still go on; the model's own end mark finishes the text and is not added. At the model's context limit no more words can be added. Editing the prompt ends the sentence. Every word gets new vectors: the students do not remember the sentence. The CSV gets one row per added word.
+
+Results:
+
+| Part | Content |
+| --- | --- |
+| Note (always shown) | "The students copy the teacher's distribution for this one input only. This does not show how they would do on other sentences (generalisation)." |
+| Training | The number of updates, the buttons, KL(teacher ‖ A) and KL(teacher ‖ B) now, and which student is closer to the teacher |
+| Teacher and students | One row per candidate (most likely first; the first is marked "teacher's top-1"): the token, the teacher's probability over the whole vocabulary in small print, then three bars, teacher, student A and student B, each inside the candidates (adding up to 100%). Under the bars: the share of the teacher's probability the candidates hold and the share outside them, which the students never see. With T ≠ 1 a line gives B's target at T |
+| KL(teacher ‖ student) at temperature 1 | Line chart of both students over the updates (orange A, blue B); the common yardstick |
+| Training loss of each student | Line chart of each student's own loss: A cross-entropy with the top-1, B T² × KL at T |
+
+With the S53 example values (dog, cat, fox, car, wolf; starting logit 0, T 1, learning rate 1) A is closer to the teacher after the first update (KL 0.1886 vs 0.2755), B from the third update on (0.1879 vs 0.1074); after 100 updates A puts 99.19% on the top token and B matches the teacher. Because B's logits are free, B ends at the teacher for any T; T only changes the path. The CSV (see 9-20) holds the settings, the candidates with the teacher's and the students' logits and probabilities, and the loss and KL of both students after every update.
+
+---
+
+### 9-29. "What if (formulas)" tab
+
+Changes formulas of the model, as in the Debugger (3-13), and compares the model with the original model on the same prompt and settings: the two free texts, the next-token distributions on the same text, and the inside of the model. One number of one formula can be swept. The tab keeps its own list of edits; formula edits of the Debugger do not change the other Experiment tabs. Every run is on the CPU.
+
+| Control (UI label) | Type | Default | Effect |
+| --- | --- | --- | --- |
+| ▶ Compare | Button | — | Generates with the original model and with the switched-on edits (same prompt, settings and seed), then lets both models read the same text in one pass each. Cannot be pressed without a switched-on edit, or while a switched-on formula uses c |
+| Temperature 0 / Max output tokens | Toggle / Input field | as the other tabs | Shared with the other comparison tabs (9-2) |
+| Open in Debugger | Button | — | Steps through the prompt with this tab's switched-on edits; they become the Debugger's list of modified formulas |
+| Edited formulas | List | empty | Up to 6 switched on (an edit of all blocks counts as one), with ON/OFF and ✕. The same op in overlapping places is refused with the reason, as in the Debugger |
+| Op / Where | Drop-downs | Attention scores / All blocks | The op to change and the block it applies to (all blocks or one block; ops outside the blocks have no choice) |
+| Variants / formula / ＋ Add | Buttons / Input field / Button | the original formula | The same variants and expression language as the Debugger. The name **c** may be used for a sweep. As in the Debugger, the hover text and a line under the box say why the formula of some variants differs from the button's label (3-13) |
+| Copy the Debugger's list (n) | Button | — | Replaces this tab's list with the Debugger's list |
+| Ideas to start with | Buttons | — | Shown while the list is empty: Attention scores ÷ c (all blocks), Softmax temperature 2 (all blocks), MLP residual add × 0.5 (block 0) |
+| Text both models read | Choice buttons | The original model's text | Which free text both models read for the same-sequence comparison (`reference_sequence` original / edited) |
+| Inside the model | Choice buttons | Residual stream + attention | Residual stream + attention: the two residual adds of each block and attention scores and weights per head. Every op: every op of the pass but the logits, probabilities and sampling |
+| Values of c | Input field | 1, 2, 4, 8, 16, 32, 64 | 1 to 20 numbers separated by commas or spaces |
+| Also generate the text with each value | Check box | off | Off: each value compares only the next token after the prompt. On: each value also generates the text and records its first difference |
+| ▶ Sweep (n values) | Button | — | Needs exactly one switched-on formula that uses c. The values run in order; Cancel keeps the values done so far |
+
+Results:
+
+| Part | Content |
+| --- | --- |
+| Generated text | Both free texts; the first token where they differ is marked |
+| Same text, next token | Mean KL(original ‖ edited), largest KL, mean entropy of each, and positions where the top token changed. One row per token of the text read: the token, its probability and rank with each model, the entropy of each distribution, KL, and the top token of each. Probabilities are at temperature 1, without the repetition penalty. KL is over the whole vocabulary in nats; edited probabilities below 1e-12 count as 1e-12 |
+| Probability of each token / position | The same bars and top-5 table as "Switch off or scale parts" (9-4) |
+| Inside the model | A map of blocks × ops: the mean of ‖edited − original‖ / ‖original‖ over positions (and heads). Click a cell for one row per position: cosine similarity, L2 norm of each side and of the difference, largest absolute difference, mean and standard deviation (population) of each side. Masked attention cells are left out; an all-zero vector has no cosine |
+| Sweep | A line chart over the values of c (red: KL of the next token; blue: the probability the edited model gives to the original model's top token) and a table: the formula, KL, both entropies, the original top token's probability with both, the edited top token, and with text generation the first difference. A value whose formula gives NaN or ∞ shows where it stopped |
+| Analysis export | **JSON**: everything for programs and the source to restore a run from: `schema_version` 1, app version and commit (`app_commit`), model, prompt tokens, generation settings (`top_k_zero_means_off`), `score_temperature` 1, KL direction, unit and floor, the edits (operation, scope, `block_ids_0based`, original and edited formula, variables), `reference_sequence`, both texts with `first_diff_generated_index_0based`, and every table. **CSV · next_token / inside / generation / sweep**: one table each. English keys, numbers not rounded (the shortest text that gives the same number back), indices 0-based unless the key says `1based`, tokens as `token_id`, `token_raw` (decoded alone, leading space kept), `token_display` and `token_bytes_hex`. A number that is not finite is an empty cell and the row's `status` says why. UTF-8 without BOM, LF line ends. The **Save CSV** button of the page saves the usual spreadsheet report (9-20) |
+
+When the edited formula gives NaN or ∞, the edited run stops and the message says at which block and op; the original text is still shown. The result is marked out of date when the prompt, the settings, the switched-on edits or the comparison options change. Formula edits change only this run's calculation, not the weights: this is not a model retrained with the new formula.
+
+---
+
 ## 10. Logs
 
 ### 10-1. Purpose and intent
@@ -3890,9 +4099,9 @@ model.safetensors     read from local file (public/models) · 548.1 MB · 2026-1
     path  C:\myprojects\llm-visual-step-debugger\public\models\gpt2\model.safetensors   [Copy]
     URL   http://localhost:5173/models/gpt2/model.safetensors                          [Copy]
  2  Browser cache · not cached
-    key   https://huggingface.co/openai-community/gpt2/resolve/main/model.safetensors  [Copy]
+    key   https://huggingface.co/openai-community/gpt2/resolve/607a30d783dfa663caf39e06633721c8d4cfcd7e/model.safetensors  [Copy]
  3  Hugging Face · downloaded only when 1 and 2 are missing
-    URL   https://huggingface.co/openai-community/gpt2/resolve/main/model.safetensors  [Copy]
+    URL   https://huggingface.co/openai-community/gpt2/resolve/607a30d783dfa663caf39e06633721c8d4cfcd7e/model.safetensors  [Copy]
 ```
 
 | Element | UI text | Content |
@@ -3911,6 +4120,16 @@ model.safetensors     read from local file (public/models) · 548.1 MB · 2026-1
 
 When a file chosen with "Load local .safetensors…" on Home is in use, a row headed "File chosen on Home" is added, showing the file name under "name", and "Browsers give a page only the name of a chosen file, never its folder.".
 
+#### Safety check of each file
+
+At the top of each model, "version" shows the fixed version (commit) on Hugging Face that the app uses. Under the name of a file that was read, this appears:
+
+| Element | UI text | Content |
+| --- | --- | --- |
+| Mark | ✓ Verified / ! Unregistered | The result, with the reason next to it |
+| SHA-256 | SHA-256 | The fingerprint calculated from the file, with a Copy button |
+| Structure and numbers | no extra or missing data · numbers not checked again (published file) | Only for `model.safetensors`. For an unregistered file the second part is "no NaN or infinity" |
+
 ---
 
 ### 11-7. Compute device
@@ -3924,7 +4143,7 @@ The panel between Language and Where model files come from. It chooses where the
 | GPU (WebGPU) | Radio button | — | "Uses the graphics card (NVIDIA, AMD, Intel or Apple) through the browser. Much faster for long prompts and “Generate all”." Choosing it looks for a GPU at once |
 | GPU status | Display only | — | Only while GPU is chosen: "Looking for a GPU…", "GPU found: <name>", or in yellow "GPU not available (<reason>). Runs use the CPU." |
 | Last GPU error | Display only | — | Only after a GPU run failed: "The last GPU run failed and went on with the CPU: <message>" (yellow) |
-| Scope | Display only | — | "GPT-2 small and SmolLM2 both run on the GPU. The comparisons on the Experiment page still run on the CPU." and "A change applies to the next run started from Home." |
+| Scope | Display only | — | "GPT-2 small and SmolLM2 both run on the GPU. On the Experiment page, “Switch off or scale parts” and “Add a direction (steering)” use it too; the other studies run on the CPU." and "A change applies to the next run started from Home." |
 | Note | Display only (yellow box) | — | Whether the GPU works depends on the graphics card model, its driver and the browser (Chrome or Edge recommended); only tested on three cards (AMD Radeon 680M, NVIDIA GeForce GTX 1050 Ti and AMD Radeon 8060S), so other cards may hit bugs; it may fail, be slow or give wrong values, so switch back to CPU then; what the comparison's differences mean |
 | Compare CPU and GPU | Button | — | Runs one greedy pass over a fixed English sentence on both devices. Uses the loaded model. Cannot be pressed until a model is loaded ("Load a model on Home to compare.") |
 
@@ -4300,6 +4519,19 @@ The fixed UI texts (buttons, headings, checkboxes, short notes and so on) in the
 | download | ダウンロード | descarga | 下载 |
 | Retry | 再試行 | Reintentar | 重试 |
 | Load local .safetensors… | 手元の .safetensors を読み込む… | Cargar .safetensors local… | 加载本地 .safetensors… |
+| Verified | 確認済み | Verificado | 已验证 |
+| Unregistered | 未登録 | No registrado | 未登记 |
+| Blocked | 中止 | Bloqueado | 已阻止 |
+| Use it anyway | このまま使う | Usarlo de todos modos | 仍然使用 |
+| Cancel | やめる | Cancelar | 取消 |
+| The unregistered file was not used, so nothing is loaded. | 未登録のファイルを使わなかったため、モデルは読み込まれていません。 | No se usó el archivo no registrado, así que no hay ningún modelo cargado. | 没有使用未登记的文件，因此未加载任何模型。 |
+| Loading stopped: the file did not pass the safety checks | 読み込みを中止しました：安全チェックを通りませんでした | Carga detenida: el archivo no pasó las comprobaciones de seguridad | 已停止加载：文件未通过安全检查 |
+| Expected | 期待 | Esperado | 应为 |
+| Found | 実際 | Encontrado | 实际 |
+| Delete and load again | 消して取り直す | Borrar y cargar de nuevo | 删除并重新获取 |
+| Use it only if you trust the place you got it from. | 入手元を信頼できるときだけ使ってください。 | Úsalo solo si confías en el sitio de donde lo obtuviste. | 仅在信任文件来源时使用。 |
+| Structure | 構造 | Estructura | 结构 |
+| Numbers | 数値 | Números | 数值 |
 | Clear browser cache | ブラウザキャッシュを消去 | Borrar la caché del navegador | 清除浏览器缓存 |
 | Max output tokens | 最大出力トークン数 | Máx. de tokens de salida | 最大输出 token 数 |
 | Temperature | 温度 (Temperature) | Temperatura | 温度 (temperature) |
@@ -4685,6 +4917,11 @@ The fixed UI texts (buttons, headings, checkboxes, short notes and so on) in the
 | Browser storage used by this site: | このサイトが使っているブラウザのストレージ: | Almacenamiento del navegador usado por este sitio: | 本网站使用的浏览器存储： |
 | Clear whole browser cache | ブラウザキャッシュをすべて消去 | Borrar toda la caché del navegador | 清除整个浏览器缓存 |
 | Re-check | 再確認 | Volver a comprobar | 重新检查 |
+| version | 版 | versión | 版本 |
+| Same fingerprint as the published file | 公式ファイルと指紋が一致 | Misma huella que el archivo publicado | 指纹与官方文件一致 |
+| no extra or missing data | 余分なデータや不足なし | sin datos de más ni de menos | 没有多余或缺失的数据 |
+| no NaN or infinity | NaN や無限大なし | sin NaN ni infinitos | 没有 NaN 或无穷大 |
+| numbers not checked again (published file) | 数値の再検査は省略（公式ファイルのため） | números no comprobados de nuevo (archivo publicado) | 未重复检查数值（官方文件） |
 | in use | 使用中 | en uso | 使用中 |
 | Remove from browser cache | ブラウザキャッシュから削除 | Quitar de la caché del navegador | 从浏览器缓存中删除 |
 | used | 使用 | usado | 已使用 |
